@@ -252,7 +252,8 @@ function* move(w: World): Co {
 	const people = [...w.characters()].filter((c) => !c.npc);
 	for (const ch of people) ch.visible = false;
 	const tables = w.stage.teaTables;
-	const shown = w.time + TRANSITION.hold + TRANSITION.in * 0.6;
+	// 새 장면: 찻잔과 짜장면은 처음부터 놓여 있다 (톡 나타나지 않게 이미 지난 시각으로)
+	const placed = w.time - 10;
 	w.outcome.groups.forEach((g, i) => {
 		const table = tables[i]!;
 		const color = TEA_COLORS[i % TEA_COLORS.length]!;
@@ -265,7 +266,7 @@ function* move(w: World): Co {
 			const dz = seat.seat.z - table.center.z;
 			const d = Math.hypot(dx, dz);
 			// 밝아질 때쯤 찻잔이 하나씩 톡톡 놓인다
-			w.props.teaCups.push({ x: table.center.x + (dx / d) * 0.24, z: table.center.z + (dz / d) * 0.24 + 0.04, seat: seatId, color, t: shown + i * 0.25 + k * 0.1 });
+			w.props.teaCups.push({ x: table.center.x + (dx / d) * 0.24, z: table.center.z + (dz / d) * 0.24 + 0.04, seat: seatId, color, t: placed });
 		});
 		for (const [k, id] of members.entries()) {
 			const ch = w.ch(id);
@@ -278,16 +279,24 @@ function* move(w: World): Co {
 		const ch = w.ch(id);
 		ch.sitAt(w.stage.seats.get(stools[i]!)!);
 		ch.setMood('sad');
-		// 짜장면은 밝아질 때 카운터에 바로 놓여 있다
 		const b = w.stage.bowlSpots[w.stage.stools.indexOf(stools[i]!)]!;
-		w.props.bowls.push({ x: b.x, z: b.z, stool: stools[i]!, t: shown + 0.3 + i * 0.15 });
+		w.props.bowls.push({ x: b.x, z: b.z, stool: stools[i]!, t: placed });
 	});
 	w.ui.cafe = true;
 	w.camera = 'cafe';
 	w.focus = null;
 	yield* sleep(w, 0.1);
 	for (const ch of people) ch.visible = true;
-	yield* sleep(w, TRANSITION.hold + TRANSITION.in - 0.15);
+	// 밝아지기 직전에 이미 마시고 먹는 중이게 한다 (이어지는 장면이 아니라 새 장면)
+	yield* sleep(w, TRANSITION.hold - 0.6);
+	for (const g of w.outcome.groups)
+		for (const id of [g.host, ...g.guests]) {
+			const ch = w.ch(id);
+			if (ch.rng.chance(0.6)) ch.play('drink');
+			else ch.play('talk', { dur: 1.8 });
+		}
+	for (const id of w.outcome.solos) w.ch(id).play('eat');
+	yield* sleep(w, 0.6 + TRANSITION.in - 0.15);
 	w.ui.transition = null;
 }
 
@@ -341,7 +350,7 @@ function* endingCamera(w: World, end: number): Co {
 function* teaLoop(w: World, ch: Character, end: number): Co {
 	const loves = w.matchesOf(ch.id);
 	const mates = w.tableMates(ch.id);
-	yield* sleep(w, ch.rng.range(0.2, 1.4));
+	yield* until(() => !ch.gesture);
 	while (w.time < end - 2) {
 		const partner = w.ch(ch.rng.pick(loves));
 		const roll = ch.rng.next();
@@ -376,8 +385,7 @@ function* teaLoop(w: World, ch: Character, end: number): Co {
 
 function* noodleLoop(w: World, ch: Character, end: number): Co {
 	const front = () => ({ kind: 'point' as const, x: ch.pos.x, y: 0.62, z: ch.pos.z + 0.45 });
-	yield* sleep(w, ch.rng.range(0.1, 0.8));
-	yield* sleep(w, 0.4);
+	yield* until(() => !ch.gesture);
 	while (w.time < end - 2) {
 		const roll = ch.rng.next();
 		if (roll < 0.62) {

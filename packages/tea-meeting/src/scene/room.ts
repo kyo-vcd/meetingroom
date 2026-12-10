@@ -276,7 +276,7 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 	const shopSet = new THREE.Group();
 	shopSet.position.set(-SHOP_PIVOT.x, 0, -SHOP_PIVOT.z);
 	shopPivot.add(shopSet);
-	shopSet.add(shopGround(stage), counter(stage), shopFront(stage), shopBack(stage), shopEntrance(stage));
+	shopSet.add(shopGround(stage), counter(stage), shopFront(stage), shopBack(stage));
 	cafe.add(shopPivot);
 	cafe.add(hydrangeaPot(-2.0, 5.95), leafyPot(1.55, 6.85));
 
@@ -1240,114 +1240,6 @@ function shopGround(stage: StageLayout): THREE.Group {
 	inner.position.set((SHOP.x0 + x1) / 2, 0.005, (SHOP.back + z0) / 2);
 	g.add(floor, sill, inner);
 	return g;
-}
-
-/**
- * 가게 왼쪽 입구 (시안): 나무 문틀과 양옆으로 밀어 연 격자문, 문 너머 바깥 햇빛.
- */
-function shopEntrance(stage: StageLayout): THREE.Group {
-	const g = new THREE.Group();
-	const xl = -2.4;
-	const xr = SHOP.x0 - 0.12;
-	const z = SHOP_GROUND_Z + 0.08;
-	const H = 1.95;
-	const open0 = -2.0;
-	const open1 = -1.46;
-	const frame = toon(BEAM);
-	// 바깥 빛: 문틀 뒤에 밝은 판. 위로는 문틀 윗막이에 가려지는 높이까지만
-	const lightTex = cached('outdoorLight', () =>
-		canvasTexture(256, 384, (c, W, Hh) => {
-			const grd = c.createLinearGradient(0, 0, 0, Hh);
-			grd.addColorStop(0, '#fff8e6');
-			grd.addColorStop(0.6, '#fbe9c4');
-			grd.addColorStop(1, '#e9cf9c');
-			c.fillStyle = grd;
-			c.fillRect(0, 0, W, Hh);
-			// 바깥 마당: 아래는 밝은 돌길, 위와 옆은 햇빛 받은 나뭇잎
-			c.fillStyle = 'rgba(214,190,150,0.7)';
-			c.fillRect(0, Hh * 0.74, W, Hh * 0.26);
-			let seed = 7;
-			const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-			for (let i = 0; i < 160; i++) {
-				const side = rnd();
-				const x = side < 0.5 ? rnd() * W * 0.35 : side < 0.85 ? W - rnd() * W * 0.35 : rnd() * W;
-				const y = side < 0.85 ? rnd() * Hh * 0.7 : rnd() * Hh * 0.22;
-				const g2 = 150 + Math.floor(rnd() * 70);
-				c.fillStyle = `rgba(${g2 - 50},${g2},${g2 - 80},0.55)`;
-				c.beginPath();
-				c.ellipse(x, y, 6 + rnd() * 8, 3 + rnd() * 4, rnd() * Math.PI, 0, Math.PI * 2);
-				c.fill();
-			}
-			for (let i = 0; i < 14; i++) {
-				c.fillStyle = 'rgba(255,200,220,0.75)';
-				c.beginPath();
-				c.arc(rnd() * W, rnd() * Hh * 0.6, 3 + rnd() * 3, 0, Math.PI * 2);
-				c.fill();
-			}
-		}),
-	);
-	const bw = xr - xl;
-	const back = mesh(new THREE.PlaneGeometry(bw + 0.3, 1.5), new THREE.MeshBasicMaterial({ map: lightTex }), false);
-	back.position.set((xl + xr) / 2 - 0.15, 0.75, z - 0.7);
-	// 문틀 왼쪽 바깥은 벽으로 막는다 (방 옆벽까지)
-	const leftWall = mesh(new THREE.BoxGeometry(xl - stage.room.x0 + 0.1, H + 0.12, 0.1), toon(WOOD_D), false);
-	leftWall.position.set((stage.room.x0 - 0.1 + xl) / 2, (H + 0.12) / 2, z);
-	g.add(leftWall);
-	g.add(back);
-	// 문간 바닥에 떨어진 햇빛
-	const glow = mesh(
-		new THREE.PlaneGeometry(open1 - open0 + 0.2, 0.9),
-		new THREE.MeshBasicMaterial({ color: '#ffe7b0', transparent: true, opacity: 0.28, depthWrite: false }),
-		false,
-	);
-	glow.rotation.x = -Math.PI / 2;
-	glow.position.set((open0 + open1) / 2 + 0.05, 0.02, z + 0.35);
-	g.add(glow);
-	// 기둥, 윗막이, 문지방
-	for (const x of [xl + 0.06, xr - 0.06]) {
-		const post = outlined(new THREE.BoxGeometry(0.12, H + 0.12, 0.14), frame, 1.04);
-		post.position.set(x, (H + 0.12) / 2, z);
-		g.add(post);
-	}
-	const head = outlined(new THREE.BoxGeometry(bw + 0.12, 0.1, 0.16), frame, 1.03);
-	head.position.set((xl + xr) / 2, H + 0.12, z);
-	const sill = mesh(new THREE.BoxGeometry(bw, 0.04, 0.16), frame, false);
-	sill.position.set((xl + xr) / 2, 0.02, z);
-	g.add(head, sill);
-	// 양옆으로 밀어 연 격자문 (창호지에 바깥 빛이 비친다)
-	const panelTex = cached('entryLattice', () => latticeTexture(192, 768, 3, 12, '#fff1d4', '#6e4126'));
-	for (const [p0, p1] of [
-		[xl + 0.12, open0],
-		[open1, xr - 0.12],
-	] as const) {
-		const w = p1 - p0;
-		const panel = mesh(new THREE.BoxGeometry(w, H - 0.04, 0.04), [frame, frame, frame, frame, new THREE.MeshBasicMaterial({ map: panelTex, color: '#fff6e4' }), frame] as unknown as THREE.Material, false);
-		panel.position.set((p0 + p1) / 2, (H - 0.04) / 2 + 0.02, z - 0.04);
-		g.add(panel);
-	}
-	// 문 앞 짚 매트
-	const strawMat = mesh(new THREE.PlaneGeometry(0.85, 0.5), toon('#ffffff', { map: strawTexture() }), false);
-	strawMat.rotation.x = -Math.PI / 2;
-	strawMat.rotation.z = 0.06;
-	strawMat.position.set((open0 + open1) / 2 + 0.12, 0.014, z + 0.75);
-	g.add(strawMat);
-	return g;
-}
-
-function strawTexture(): THREE.Texture {
-	return cached('straw', () =>
-		canvasTexture(256, 160, (c, W, H) => {
-			c.fillStyle = '#c99a5a';
-			c.fillRect(0, 0, W, H);
-			for (let y = 0; y < H; y += 4) {
-				c.fillStyle = (y / 4) % 2 ? 'rgba(235,200,140,0.7)' : 'rgba(170,120,60,0.5)';
-				c.fillRect(0, y, W, 2);
-			}
-			c.strokeStyle = '#8a5f2c';
-			c.lineWidth = 8;
-			c.strokeRect(4, 4, W - 8, H - 8);
-		}),
-	);
 }
 
 /** 손님 뒤 유리창과 그 너머 푸르스름한 주방. 위에서 내려다볼 때는 방을 가리므로 가게를 잡을 때만 켠다 */
