@@ -11,7 +11,7 @@ import { DebugLayer } from './debug';
 import { StageFx } from './effects';
 import { FONT } from './materials';
 import { BubbleLayer, OVERLAY_CSS } from './overlay';
-import { buildRoom, CAFE_SET, CLOSEUP_WALLS, SHOP_BACK, SHOP_ROOF } from './room';
+import { buildRoom, CAFE_SET, CLOSEUP_WALLS, MEETING_ONLY, SHOP_BACK, SHOP_ROOF } from './room';
 
 /** 화면 크기는 모바일 세로로 고정 */
 export const STAGE_WIDTH = 390;
@@ -119,9 +119,10 @@ function StageScene({
 		const shopBack = room.getObjectByName(SHOP_BACK)!;
 		const shopRoof = room.getObjectByName(SHOP_ROOF)!;
 		const cafe = room.getObjectByName(CAFE_SET)!;
+		const meetingOnly = room.getObjectByName(MEETING_ONLY)!;
 		// 카운터 뒤 스툴은 앉은 사람이 있을 때만 보인다 (시안처럼 빈 스툴은 카운터 앞에만)
 		const stools = world.stage.stools.map((id) => ({ id, obj: room.getObjectByName(`stool:${id}`)! }));
-		return { room, upper, shopBack, shopRoof, cafe, stools, rigs, fx, dbg, cam: new CameraRig() };
+		return { room, upper, shopBack, shopRoof, cafe, meetingOnly, stools, rigs, fx, dbg, cam: new CameraRig() };
 	}, [world]);
 	const bubbles = useRef<BubbleLayer | null>(null);
 	const last = useRef<Hud | null>(null);
@@ -153,7 +154,7 @@ function StageScene({
 	useFrame((_, delta) => {
 		if (!paused) sim.advance(delta * speed);
 		const t = world.time;
-		for (const r of parts.rigs) r.update(t, camera);
+		for (const r of parts.rigs) r.update(t, camera, world.ui.cafe);
 		parts.fx.update(t);
 		parts.dbg.group.visible = debug;
 		if (debug) parts.dbg.update();
@@ -161,6 +162,7 @@ function StageScene({
 		parts.upper.visible = world.focus !== null || world.camera === 'cafe';
 		const cam = world.camera;
 		parts.cafe.visible = world.ui.cafe;
+		parts.meetingOnly.visible = !world.ui.cafe;
 		if (world.ui.cafe) for (const s of parts.stools) s.obj.visible = world.outcome.solos.some((id) => world.ch(id).seat?.id === s.id);
 		parts.shopBack.visible = cam === 'counter' || cam === 'cafe';
 		parts.shopRoof.visible = cam === 'overview' || cam === 'counter' || cam === 'cafe';

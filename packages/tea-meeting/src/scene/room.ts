@@ -22,6 +22,8 @@ export const SHOP_BACK = 'shopBack';
 export const CAFE_SET = 'cafeSet';
 /** 차양과 간판: 미팅석을 잡는 구도에서는 앞을 가리므로 끈다 */
 export const SHOP_ROOF = 'shopRoof';
+/** 미팅 때만 보이는 것 (문 앞 매트, 앞쪽 화분). 엔딩에서는 가게 입구가 따로 생기므로 숨긴다 */
+export const MEETING_ONLY = 'meetingOnly';
 
 const WOOD = '#a8693f';
 const WOOD_D = '#6e3f24';
@@ -194,10 +196,14 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 	const mat = mesh(new THREE.PlaneGeometry(0.75, 0.95), toon('#ffffff', { map: wovenTexture('#d9b27a', '#b88d55') }), false);
 	mat.rotation.x = -Math.PI / 2;
 	mat.position.set(x0 + 0.45, 0.012, DOOR_Z);
-	g.add(mat);
+	const meetingOnly = new THREE.Group();
+	meetingOnly.name = MEETING_ONLY;
+	meetingOnly.add(mat);
+	g.add(meetingOnly);
 
 	// 화분: 안쪽은 벚꽃 가지, 앞쪽은 수국과 넓은 잎
-	g.add(blossomPot(-2.12, -4.62), blossomPot(2.12, -4.62), hydrangeaPot(-2.15, 1.95), leafyPot(2.15, 1.95));
+	g.add(blossomPot(-2.12, -4.62), blossomPot(2.12, -4.62));
+	meetingOnly.add(hydrangeaPot(-2.15, 1.95), leafyPot(2.15, 1.95));
 
 	// 미팅 테이블: 두꺼운 원목 상판, 삼베 러너, 가운데 꽃병
 	const mt = stage.meeting.table;
@@ -206,7 +212,7 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 	const topTex = plankTexture(mlen);
 	const top = outlined(new THREE.BoxGeometry(mt.width, 0.08, mlen), toon('#ffffff', { map: topTex }), 1.02);
 	top.position.set(mt.x, TABLE_HEIGHT - 0.005, mcz);
-	g.add(top);
+	meetingOnly.add(top);
 	for (const [lx, lz] of [
 		[-1, -1],
 		[1, -1],
@@ -215,15 +221,15 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 	] as const) {
 		const leg = mesh(new THREE.BoxGeometry(0.1, TABLE_HEIGHT, 0.1), toon(WOOD_D));
 		leg.position.set(mt.x + lx * (mt.width / 2 - 0.1), TABLE_HEIGHT / 2, mcz + lz * (mlen / 2 - 0.14));
-		g.add(leg);
+		meetingOnly.add(leg);
 	}
 	const apron = mesh(new THREE.BoxGeometry(mt.width - 0.16, 0.08, mlen - 0.22), toon(WOOD_D));
 	apron.position.set(mt.x, TABLE_HEIGHT - 0.08, mcz);
-	g.add(apron);
+	meetingOnly.add(apron);
 	const runner = mesh(new THREE.BoxGeometry(0.42, 0.006, mlen - 0.3), toon('#ffffff', { map: runnerTexture() }), false);
 	runner.position.set(mt.x, TABLE_TOP + 0.002, mcz);
-	g.add(runner);
-	g.add(bigVase(mt.x, mcz));
+	meetingOnly.add(runner);
+	meetingOnly.add(bigVase(mt.x, mcz));
 
 	// ── 여기부터는 결과 발표 뒤 화면이 바뀌면 보이는 것들 (찻자리와 짜장면 가게) ──
 	const cafe = new THREE.Group();
@@ -256,14 +262,95 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 	// 의자: 미팅 의자는 처음부터, 찻자리 의자와 스툴은 나중에
 	for (const seat of stage.seats.values()) {
 		const obj = seat.kind === 'chair' ? chair(seat) : stool(seat);
-		(seat.id.startsWith('meet:') ? g : cafe).add(obj);
+		(seat.id.startsWith('meet:') ? meetingOnly : cafe).add(obj);
 	}
 
-	// 짜장면 가게
+	// 엔딩의 긴 탁자: 시안처럼 화면을 가로질러 놓인 빈 자리 (찻잔만 남아 있다)
+	cafe.add(longTable());
+
+	// 짜장면 가게: 다방과 다른 곳이지만 한 장면에 겹쳐 놓은 앞쪽 무대 (시안)
+	cafe.add(shopGround(stage));
 	cafe.add(counter(stage));
 	cafe.add(shopFront(stage));
 	cafe.add(shopBack(stage));
+	cafe.add(shopEntrance(stage));
+	cafe.add(hydrangeaPot(-2.0, 5.95), leafyPot(1.12, 6.1));
 
+	return g;
+}
+
+/** 엔딩에 놓이는 가로 긴 탁자 (시안): 둘레에 의자 여섯, 가운데 러너와 꽃병, 찻잔과 냅킨 */
+function longTable(): THREE.Group {
+	const g = new THREE.Group();
+	const L = LONG_TABLE.length;
+	const W = LONG_TABLE.width;
+	const top = outlined(new THREE.BoxGeometry(L, 0.08, W), toon('#ffffff', { map: plankTexture(L) }), 1.02);
+	top.rotation.y = 0;
+	top.position.y = TABLE_HEIGHT - 0.005;
+	g.add(top);
+	for (const [lx, lz] of [
+		[-1, -1],
+		[1, -1],
+		[-1, 1],
+		[1, 1],
+	] as const) {
+		const leg = mesh(new THREE.BoxGeometry(0.1, TABLE_HEIGHT, 0.1), toon(WOOD_D));
+		leg.position.set(lx * (L / 2 - 0.14), TABLE_HEIGHT / 2, lz * (W / 2 - 0.1));
+		g.add(leg);
+	}
+	const apron = mesh(new THREE.BoxGeometry(L - 0.22, 0.08, W - 0.16), toon(WOOD_D));
+	apron.position.y = TABLE_HEIGHT - 0.08;
+	g.add(apron);
+	const runner = mesh(new THREE.BoxGeometry(L - 0.5, 0.006, 0.38), toon('#ffffff', { map: runnerTexture() }), false);
+	runner.position.y = TABLE_TOP + 0.002;
+	runner.rotation.y = 0;
+	g.add(runner);
+	const vase = bigVase(0, 0);
+	vase.position.set(0, TABLE_TOP, 0);
+	g.add(vase);
+	// 의자: 뒤로 셋, 앞으로 둘(가운데는 비워 화면을 열어 둔다), 양 끝에 하나씩
+	const chairs: [number, number, number][] = [
+		[-0.72, -W / 2 - 0.3, 0],
+		[0, -W / 2 - 0.3, 0],
+		[0.72, -W / 2 - 0.3, 0],
+		[-0.62, W / 2 + 0.3, Math.PI],
+		[0.62, W / 2 + 0.3, Math.PI],
+		[-L / 2 - 0.3, 0, Math.PI / 2],
+		[L / 2 + 0.3, 0, -Math.PI / 2],
+	];
+	for (const [x, z, yaw] of chairs) {
+		const c = chair({ id: 'long', kind: 'chair', seat: { x, z }, standNode: '', yaw, height: CHAIR_HEIGHT });
+		c.rotation.y = yaw;
+		g.add(c);
+	}
+	// 찻잔과 냅킨: 앞쪽 자리 앞에 하나씩, 뒤쪽 가운데 하나
+	for (const [x, z] of [
+		[-0.62, W / 2 - 0.2],
+		[0.62, W / 2 - 0.2],
+		[-0.72, -W / 2 + 0.2],
+		[0.72, -W / 2 + 0.2],
+	] as const) {
+		g.add(teacup(x, z));
+		const nap = mesh(new THREE.BoxGeometry(0.16, 0.006, 0.18), toon('#f4ecdc'), false);
+		nap.position.set(x + 0.2, TABLE_TOP + 0.004, z);
+		nap.rotation.y = 0.3;
+		g.add(nap);
+	}
+	g.position.set(LONG_TABLE.x, 0, LONG_TABLE.z);
+	return g;
+}
+
+function teacup(x: number, z: number): THREE.Group {
+	const g = new THREE.Group();
+	const saucer = mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.012, 18), toon('#ffffff'), false);
+	saucer.position.y = 0.006;
+	const cup = outlined(new THREE.CylinderGeometry(0.045, 0.035, 0.06, 14), toon('#fffaf2'), 1.08);
+	cup.position.y = 0.042;
+	const tea = mesh(new THREE.CircleGeometry(0.04, 14), toon('#c98a4a'), false);
+	tea.rotation.x = -Math.PI / 2;
+	tea.position.y = 0.068;
+	g.add(saucer, cup, tea);
+	g.position.set(x, TABLE_TOP, z);
 	return g;
 }
 
@@ -852,11 +939,11 @@ function counter(stage: StageLayout): THREE.Group {
 	const side = toon('#8f3429');
 	const body = outlined(new THREE.BoxGeometry(cw, c.height, cd), [side, side, side, side, bodyMat, bodyMat] as unknown as THREE.Material, 1.015);
 	body.position.set(cx, c.height / 2, cz);
-	const top = outlined(new THREE.BoxGeometry(cw + 0.1, 0.06, cd + 0.16), toon('#7c3e29'), 1.015);
-	top.position.set(cx, c.height + 0.02, cz - 0.03);
+	const top = outlined(new THREE.BoxGeometry(cw + 0.1, 0.075, cd + 0.16), toon('#ffffff', { map: counterTopTexture() }), 1.015);
+	top.position.set(cx, c.height + 0.025, cz - 0.03);
 	g.add(body, top);
 	// 카운터 앞 빈 스툴 둘 (시안)
-	for (const x of [0.48, 1.58]) g.add(stool({ id: 'front', kind: 'stool', seat: { x, z: c.z1 + 0.38 }, standNode: '', yaw: 0, height: STOOL_HEIGHT }));
+	for (const x of [0.2, 1.3]) g.add(stool({ id: 'front', kind: 'stool', seat: { x, z: c.z1 + 0.62 }, standNode: '', yaw: 0, height: STOOL_HEIGHT }));
 	// 단무지 통, 수저통, 양념병
 	const jar = outlined(new THREE.CylinderGeometry(0.07, 0.07, 0.14, 14), toon('#ffd93b'), 1.08);
 	jar.position.set(c.x1 - 0.18, c.height + 0.12, cz);
@@ -892,37 +979,77 @@ const SHOP = {
 	/** 카운터 앞 (옆벽 아랫부분이 여기까지) */
 	counterFront: 4.5,
 	/** 처마 벽 아래·위 높이 */
-	eaveLow: 2.02,
-	eaveHigh: 2.32,
-	ridgeZ: 2.75,
-	ridgeY: 2.62,
+	eaveLow: 1.62,
+	eaveHigh: 1.98,
+	/** 낮은 외쪽 지붕: 뒤쪽 높은 끝 */
+	ridgeZ: 2.98,
+	ridgeY: 2.24,
 	red: '#8a2c25',
 	redDark: '#5e1c18',
 } as const;
+/** 엔딩의 가로 긴 탁자 자리 */
+const LONG_TABLE = { x: -0.15, z: -1.15, length: 2.5, width: 0.95 } as const;
+/** 가게 바닥이 시작되는 선 (카운터 앞면과 입구 문틀) */
+const SHOP_GROUND_Z = 4.62;
 
+/** 시안의 붉은 기와: 줄마다 아래 끝이 살짝 둥글고, 윗줄이 아랫줄 위에 그림자를 드리운다 */
 function tileTexture(): THREE.Texture {
 	return cached('roofTiles', () =>
 		canvasTexture(512, 256, (ctx, W, H) => {
-			ctx.fillStyle = '#7a2420';
+			const rows = 4;
+			const cols = 8;
+			const th = H / rows;
+			const tw = W / cols;
+			ctx.fillStyle = '#7e2f2a';
 			ctx.fillRect(0, 0, W, H);
-			const rows = 6;
-			const cols = 12;
 			for (let r = 0; r < rows; r++) {
-				for (let k = 0; k <= cols; k++) {
-					const x = (k + (r % 2) * 0.5) * (W / cols);
-					const y = (r + 1) * (H / rows);
-					const grd = ctx.createLinearGradient(0, y - H / rows, 0, y);
-					grd.addColorStop(0, '#a3352d');
-					grd.addColorStop(1, '#c4544a');
+				const y = r * th;
+				for (let k = -1; k <= cols; k++) {
+					const x = (k + (r % 2) * 0.5) * tw;
+					const shade = 0.95 + (((r * 5 + k * 3 + 20) % 7) / 7) * 0.08;
+					const grd = ctx.createLinearGradient(0, y, 0, y + th);
+					grd.addColorStop(0, `rgb(${150 * shade},${62 * shade},${56 * shade})`);
+					grd.addColorStop(0.55, `rgb(${176 * shade},${80 * shade},${70 * shade})`);
+					grd.addColorStop(0.9, `rgb(${196 * shade},${100 * shade},${86 * shade})`);
+					grd.addColorStop(1, `rgb(${120 * shade},${46 * shade},${42 * shade})`);
 					ctx.fillStyle = grd;
 					ctx.beginPath();
-					ctx.moveTo(x - W / cols / 2 + 2, y - H / rows);
-					ctx.lineTo(x - W / cols / 2 + 2, y - 7);
-					ctx.quadraticCurveTo(x, y + 4, x + W / cols / 2 - 2, y - 7);
-					ctx.lineTo(x + W / cols / 2 - 2, y - H / rows);
+					ctx.moveTo(x + 1, y);
+					ctx.lineTo(x + tw - 1, y);
+					ctx.lineTo(x + tw - 1, y + th - 8);
+					ctx.quadraticCurveTo(x + tw - 1, y + th, x + tw - 8, y + th);
+					ctx.lineTo(x + 8, y + th);
+					ctx.quadraticCurveTo(x + 1, y + th, x + 1, y + th - 8);
 					ctx.fill();
 				}
+				// 윗줄 그림자
+				const sh = ctx.createLinearGradient(0, y, 0, y + 14);
+				sh.addColorStop(0, 'rgba(60,15,12,0.55)');
+				sh.addColorStop(1, 'rgba(60,15,12,0)');
+				ctx.fillStyle = sh;
+				ctx.fillRect(0, y, W, 14);
 			}
+		}),
+	);
+}
+
+/** 카운터 상판: 따뜻한 원목 */
+function counterTopTexture(): THREE.Texture {
+	return cached('counterTop', () =>
+		canvasTexture(512, 64, (ctx, W, H) => {
+			ctx.fillStyle = '#9a5732';
+			ctx.fillRect(0, 0, W, H);
+			ctx.strokeStyle = 'rgba(90,44,22,0.35)';
+			ctx.lineWidth = 2;
+			for (let i = 0; i < 7; i++) {
+				const y = 6 + i * 8 + (i % 2) * 2;
+				ctx.beginPath();
+				ctx.moveTo(0, y);
+				ctx.bezierCurveTo(W * 0.3, y + 3, W * 0.6, y - 3, W, y + 1);
+				ctx.stroke();
+			}
+			ctx.fillStyle = 'rgba(255,220,180,0.18)';
+			ctx.fillRect(0, H - 10, W, 10);
 		}),
 	);
 }
@@ -967,7 +1094,11 @@ function shopFront(stage: StageLayout): THREE.Group {
 
 	// 처마 벽 (형광등과 간판이 붙는 붉은 띠)
 	const eaveH = SHOP.eaveHigh - SHOP.eaveLow;
-	const band = outlined(new THREE.BoxGeometry(len, eaveH, 0.1), toon('#ffffff', { map: plankTex('#9a3229', SHOP.redDark, 24) }), 1.02);
+	const bandTex = tileTexture().clone();
+	bandTex.wrapS = bandTex.wrapT = THREE.RepeatWrapping;
+	bandTex.repeat.set(len / 1.9, eaveH / 0.42);
+	bandTex.needsUpdate = true;
+	const band = outlined(new THREE.BoxGeometry(len, eaveH, 0.1), toon('#ffffff', { map: bandTex }), 1.02);
 	band.position.set(cx, SHOP.eaveLow + eaveH / 2, SHOP.front);
 	const trim = mesh(new THREE.BoxGeometry(len + 0.04, 0.04, 0.14), toon(SHOP.redDark));
 	trim.position.set(cx, SHOP.eaveLow - 0.01, SHOP.front);
@@ -1014,57 +1145,204 @@ function shopFront(stage: StageLayout): THREE.Group {
 		g.add(wire);
 	}
 
-	// 지붕: 앞쪽 경사 + 왼쪽 끝 삼각 경사 (팔작 느낌), 용마루
-	const tiles = toon('#ffffff', { map: tileTexture() });
-	const tileTexR = tileTexture();
-	tileTexR.wrapS = tileTexR.wrapT = THREE.RepeatWrapping;
-	tileTexR.repeat.set(len / 1.4, 1);
-	const over = 0.18;
+	// 지붕 (시안): 처마 벽 위에 얹은 낮은 외쪽 지붕. 넓적한 붉은 기와, 왼쪽 끝은 삼각 박공
+	const over = 0.12;
 	const fz = SHOP.front + over;
-	const fy = SHOP.eaveHigh - 0.04;
-	const bz = SHOP.back - 0.35;
+	const fy = SHOP.eaveHigh - 0.03;
+	const bz = SHOP.ridgeZ;
+	const by = SHOP.ridgeY;
+	const lx = xa - over;
+	const slope = Math.hypot(fz - bz, fy - by);
+	const roofTex = tileTexture().clone();
+	roofTex.wrapS = roofTex.wrapT = THREE.RepeatWrapping;
+	roofTex.repeat.set((xb - lx) / 1.9, slope / 0.42);
+	roofTex.needsUpdate = true;
 	const shape = new THREE.BufferGeometry();
-	// 앞 경사 (사다리꼴): 처마 선 xa-over..xb, 용마루 선 xa+0.5..xb
-	const rx0 = xa + 0.55;
-	const P = [
-		[xa - over, fy, fz],
-		[xb, fy, fz],
-		[xb, SHOP.ridgeY, SHOP.ridgeZ],
-		[rx0, SHOP.ridgeY, SHOP.ridgeZ],
-		// 뒤 경사
-		[rx0, SHOP.ridgeY, SHOP.ridgeZ],
-		[xb, SHOP.ridgeY, SHOP.ridgeZ],
-		[xb, fy, bz],
-		[xa - over, fy, bz],
-		// 왼쪽 끝 삼각
-		[xa - over, fy, bz],
-		[xa - over, fy, fz],
-		[rx0, SHOP.ridgeY, SHOP.ridgeZ],
-	];
-	const pos = new Float32Array(P.flat());
-	const uv = new Float32Array([0, 0, len / 1.4, 0, len / 1.4, 1, 0.4, 1, 0.4, 1, len / 1.4, 1, len / 1.4, 0, 0, 0, 0, 0, 1, 0, 0.5, 1]);
-	shape.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-	shape.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-	shape.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10]);
+	shape.setAttribute('position', new THREE.BufferAttribute(new Float32Array([lx, fy, fz, xb, fy, fz, xb, by, bz, lx, by, bz]), 3));
+	shape.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+	shape.setIndex([0, 1, 2, 0, 2, 3]);
 	shape.computeVertexNormals();
-	const roofMat = tiles.clone();
-	(roofMat as THREE.MeshToonMaterial).map = tileTexR;
-	(roofMat as THREE.MeshToonMaterial).side = THREE.DoubleSide;
-	const roof = new THREE.Mesh(shape, roofMat);
+	const roof = new THREE.Mesh(shape, toon('#ffffff', { map: roofTex, side: THREE.DoubleSide }));
 	roof.castShadow = true;
 	roof.receiveShadow = true;
 	g.add(roof);
-	const ridge = mesh(new THREE.CylinderGeometry(0.055, 0.055, xb - rx0 + 0.1, 10), toon(SHOP.redDark));
-	ridge.rotation.z = Math.PI / 2;
-	ridge.position.set((rx0 + xb) / 2, SHOP.ridgeY + 0.04, SHOP.ridgeZ);
-	const hip = new THREE.Vector3(rx0 - (xa - over), SHOP.ridgeY - fy, SHOP.ridgeZ - fz);
-	const hipBar = mesh(new THREE.CylinderGeometry(0.04, 0.04, hip.length(), 8), toon(SHOP.redDark));
-	hipBar.position.set((rx0 + xa - over) / 2, (SHOP.ridgeY + fy) / 2 + 0.03, (SHOP.ridgeZ + fz) / 2);
-	hipBar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), hip.clone().normalize());
-	const eave = mesh(new THREE.BoxGeometry(len + over + 0.04, 0.06, 0.08), toon(SHOP.redDark));
-	eave.position.set(cx - over / 2, fy - 0.02, fz);
-	g.add(ridge, hipBar, eave);
+	// 박공 (왼쪽 끝 삼각)
+	const gable = new THREE.BufferGeometry();
+	gable.setAttribute('position', new THREE.BufferAttribute(new Float32Array([lx, fy, fz, lx, by, bz, lx, fy - 0.02, bz]), 3));
+	gable.setIndex([0, 1, 2]);
+	gable.computeVertexNormals();
+	g.add(new THREE.Mesh(gable, toon(SHOP.redDark, { side: THREE.DoubleSide })));
+	// 용마루와 처마 끝 테두리
+	const ridgeCap = mesh(new THREE.BoxGeometry(xb - lx + 0.04, 0.07, 0.12), toon('#7a2a24'));
+	ridgeCap.position.set((lx + xb) / 2, by + 0.02, bz);
+	const eave = mesh(new THREE.BoxGeometry(xb - lx + 0.04, 0.07, 0.07), toon(SHOP.redDark));
+	eave.position.set((lx + xb) / 2, fy - 0.02, fz);
+	const verge = mesh(new THREE.BoxGeometry(0.06, 0.06, slope + 0.06), toon(SHOP.redDark));
+	verge.position.set(lx, (fy + by) / 2, (fz + bz) / 2);
+	verge.rotation.x = -Math.atan2(by - fy, fz - bz);
+	g.add(ridgeCap, eave, verge);
 	return g;
+}
+
+/**
+ * 가게 바닥: 다방 마루와 결이 다른 가로 널 (시안). 다방 위에 겹쳐 놓은 다른 곳처럼 보이게 한다.
+ * 카운터 안쪽(손님 자리)은 짙은 타일.
+ */
+function shopGround(stage: StageLayout): THREE.Group {
+	const g = new THREE.Group();
+	const { x0, x1 } = stage.room;
+	const z0 = SHOP_GROUND_Z;
+	const z1 = stage.room.z1 + 2.2;
+	const tex = cached('shopFloor', () =>
+		canvasTexture(1024, 512, (c, W, H) => {
+			c.fillStyle = '#4e2a17';
+			c.fillRect(0, 0, W, H);
+			const rowH = H / 6;
+			let k = 0;
+			for (let r = 0; r < 6; r++) {
+				const off = ((r * 37) % 5) * 70;
+				for (let x = -off; x < W; x += 340) {
+					const shade = 0.86 + (((k++ * 29) % 11) / 11) * 0.18;
+					c.fillStyle = `rgb(${150 * shade},${88 * shade},${50 * shade})`;
+					c.fillRect(x + 3, r * rowH + 3, 334, rowH - 6);
+					c.strokeStyle = 'rgba(80,40,20,0.22)';
+					c.lineWidth = 2;
+					for (let s2 = 0; s2 < 2; s2++) {
+						const y = r * rowH + 18 + s2 * 26;
+						c.beginPath();
+						c.moveTo(x + 8, y);
+						c.bezierCurveTo(x + 110, y + 6, x + 220, y - 6, x + 330, y + 2);
+						c.stroke();
+					}
+				}
+			}
+		}),
+	);
+	const t = tex.clone();
+	t.wrapS = t.wrapT = THREE.RepeatWrapping;
+	t.repeat.set((x1 - x0) / 3.2, (z1 - z0) / 1.6);
+	t.needsUpdate = true;
+	const floor = mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), toon('#ffffff', { map: t }), false);
+	floor.rotation.x = -Math.PI / 2;
+	floor.position.set((x0 + x1) / 2, 0.006, (z0 + z1) / 2);
+	// 경계 문턱: 다방과 가게 사이를 가르는 짙은 나무 턱
+	const sill = mesh(new THREE.BoxGeometry(x1 - x0, 0.035, 0.08), toon(BEAM), false);
+	sill.position.set((x0 + x1) / 2, 0.018, z0);
+	// 카운터 안 바닥
+	const inner = mesh(new THREE.PlaneGeometry(x1 - SHOP.x0, z0 - SHOP.back), toon('#5a4a44'), false);
+	inner.rotation.x = -Math.PI / 2;
+	inner.position.set((SHOP.x0 + x1) / 2, 0.005, (SHOP.back + z0) / 2);
+	g.add(floor, sill, inner);
+	return g;
+}
+
+/**
+ * 가게 왼쪽 입구 (시안): 나무 문틀과 양옆으로 밀어 연 격자문, 문 너머 바깥 햇빛.
+ * 배달원이 이 문간에 서서 인사한다.
+ */
+function shopEntrance(stage: StageLayout): THREE.Group {
+	const g = new THREE.Group();
+	const xl = -2.4;
+	const xr = SHOP.x0 - 0.12;
+	const z = SHOP_GROUND_Z + 0.08;
+	const H = 1.95;
+	const open0 = -2.0;
+	const open1 = -1.46;
+	const frame = toon(BEAM);
+	// 바깥 빛: 문틀 뒤에 밝은 판. 위로는 문틀 윗막이에 가려지는 높이까지만
+	const lightTex = cached('outdoorLight', () =>
+		canvasTexture(256, 384, (c, W, Hh) => {
+			const grd = c.createLinearGradient(0, 0, 0, Hh);
+			grd.addColorStop(0, '#fff8e6');
+			grd.addColorStop(0.6, '#fbe9c4');
+			grd.addColorStop(1, '#e9cf9c');
+			c.fillStyle = grd;
+			c.fillRect(0, 0, W, Hh);
+			// 바깥 마당: 아래는 밝은 돌길, 위와 옆은 햇빛 받은 나뭇잎
+			c.fillStyle = 'rgba(214,190,150,0.7)';
+			c.fillRect(0, Hh * 0.74, W, Hh * 0.26);
+			let seed = 7;
+			const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+			for (let i = 0; i < 160; i++) {
+				const side = rnd();
+				const x = side < 0.5 ? rnd() * W * 0.35 : side < 0.85 ? W - rnd() * W * 0.35 : rnd() * W;
+				const y = side < 0.85 ? rnd() * Hh * 0.7 : rnd() * Hh * 0.22;
+				const g2 = 150 + Math.floor(rnd() * 70);
+				c.fillStyle = `rgba(${g2 - 50},${g2},${g2 - 80},0.55)`;
+				c.beginPath();
+				c.ellipse(x, y, 6 + rnd() * 8, 3 + rnd() * 4, rnd() * Math.PI, 0, Math.PI * 2);
+				c.fill();
+			}
+			for (let i = 0; i < 14; i++) {
+				c.fillStyle = 'rgba(255,200,220,0.75)';
+				c.beginPath();
+				c.arc(rnd() * W, rnd() * Hh * 0.6, 3 + rnd() * 3, 0, Math.PI * 2);
+				c.fill();
+			}
+		}),
+	);
+	const bw = xr - xl;
+	const back = mesh(new THREE.PlaneGeometry(bw + 0.3, 1.5), new THREE.MeshBasicMaterial({ map: lightTex }), false);
+	back.position.set((xl + xr) / 2 - 0.15, 0.75, z - 0.7);
+	// 문틀 왼쪽 바깥은 벽으로 막는다 (방 옆벽까지)
+	const leftWall = mesh(new THREE.BoxGeometry(xl - stage.room.x0 + 0.1, H + 0.12, 0.1), toon(WOOD_D), false);
+	leftWall.position.set((stage.room.x0 - 0.1 + xl) / 2, (H + 0.12) / 2, z);
+	g.add(leftWall);
+	g.add(back);
+	// 문간 바닥에 떨어진 햇빛
+	const glow = mesh(
+		new THREE.PlaneGeometry(open1 - open0 + 0.2, 0.9),
+		new THREE.MeshBasicMaterial({ color: '#ffe7b0', transparent: true, opacity: 0.28, depthWrite: false }),
+		false,
+	);
+	glow.rotation.x = -Math.PI / 2;
+	glow.position.set((open0 + open1) / 2 + 0.05, 0.02, z + 0.35);
+	g.add(glow);
+	// 기둥, 윗막이, 문지방
+	for (const x of [xl + 0.06, xr - 0.06]) {
+		const post = outlined(new THREE.BoxGeometry(0.12, H + 0.12, 0.14), frame, 1.04);
+		post.position.set(x, (H + 0.12) / 2, z);
+		g.add(post);
+	}
+	const head = outlined(new THREE.BoxGeometry(bw + 0.12, 0.1, 0.16), frame, 1.03);
+	head.position.set((xl + xr) / 2, H + 0.12, z);
+	const sill = mesh(new THREE.BoxGeometry(bw, 0.04, 0.16), frame, false);
+	sill.position.set((xl + xr) / 2, 0.02, z);
+	g.add(head, sill);
+	// 양옆으로 밀어 연 격자문 (창호지에 바깥 빛이 비친다)
+	const panelTex = cached('entryLattice', () => latticeTexture(192, 768, 3, 12, '#fff1d4', '#6e4126'));
+	for (const [p0, p1] of [
+		[xl + 0.12, open0],
+		[open1, xr - 0.12],
+	] as const) {
+		const w = p1 - p0;
+		const panel = mesh(new THREE.BoxGeometry(w, H - 0.04, 0.04), [frame, frame, frame, frame, new THREE.MeshBasicMaterial({ map: panelTex, color: '#fff6e4' }), frame] as unknown as THREE.Material, false);
+		panel.position.set((p0 + p1) / 2, (H - 0.04) / 2 + 0.02, z - 0.04);
+		g.add(panel);
+	}
+	// 문 앞 짚 매트
+	const strawMat = mesh(new THREE.PlaneGeometry(0.85, 0.5), toon('#ffffff', { map: strawTexture() }), false);
+	strawMat.rotation.x = -Math.PI / 2;
+	strawMat.rotation.z = 0.06;
+	strawMat.position.set((open0 + open1) / 2 + 0.12, 0.014, z + 0.75);
+	g.add(strawMat);
+	return g;
+}
+
+function strawTexture(): THREE.Texture {
+	return cached('straw', () =>
+		canvasTexture(256, 160, (c, W, H) => {
+			c.fillStyle = '#c99a5a';
+			c.fillRect(0, 0, W, H);
+			for (let y = 0; y < H; y += 4) {
+				c.fillStyle = (y / 4) % 2 ? 'rgba(235,200,140,0.7)' : 'rgba(170,120,60,0.5)';
+				c.fillRect(0, y, W, 2);
+			}
+			c.strokeStyle = '#8a5f2c';
+			c.lineWidth = 8;
+			c.strokeRect(4, 4, W - 8, H - 8);
+		}),
+	);
 }
 
 /** 손님 뒤 유리창과 그 너머 푸르스름한 주방. 위에서 내려다볼 때는 방을 가리므로 가게를 잡을 때만 켠다 */
@@ -1078,14 +1356,14 @@ function shopBack(stage: StageLayout): THREE.Group {
 	const len = xb - xa;
 	const z = SHOP.back;
 	const top = SHOP.eaveHigh;
-	const h = 1.6;
-	const y0 = 0.55;
+	const y0 = 0.3;
+	const h = SHOP.eaveLow - 0.1 - y0;
 	const tex = imageTexture(KITCHEN_URL);
 	const frac = len / h / 3;
 	tex.repeat.set(Math.min(1, frac), 1);
 	tex.offset.set((1 - Math.min(1, frac)) / 2, 0);
 	// 주방 그림: 형광등 아래 차갑고 조금 어둡게
-	const wall = mesh(new THREE.PlaneGeometry(len, h), new THREE.MeshBasicMaterial({ map: tex, color: '#aebfd2' }), false);
+	const wall = mesh(new THREE.PlaneGeometry(len, h), new THREE.MeshBasicMaterial({ map: tex, color: '#5a6d88' }), false);
 	wall.position.set(cx, y0 + h / 2, z - 0.12);
 	const base = mesh(new THREE.BoxGeometry(len, y0, 0.08), toon('#ffffff', { map: plankTex(SHOP.red, SHOP.redDark, 16) }), false);
 	base.position.set(cx, y0 / 2, z);
@@ -1097,8 +1375,8 @@ function shopBack(stage: StageLayout): THREE.Group {
 		ctx.clearRect(0, 0, W, H);
 		ctx.fillStyle = 'rgba(200,225,255,0.16)';
 		ctx.fillRect(0, 0, W, H);
-		ctx.fillStyle = 'rgba(255,255,255,0.28)';
-		for (const x0 of [30, 60, 160]) {
+		ctx.fillStyle = 'rgba(255,255,255,0.12)';
+		for (const x0 of [60, 180]) {
 			ctx.beginPath();
 			ctx.moveTo(x0, 0);
 			ctx.lineTo(x0 + 22, 0);

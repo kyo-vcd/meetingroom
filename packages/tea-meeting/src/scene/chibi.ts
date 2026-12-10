@@ -139,6 +139,9 @@ interface Eye {
 	side: number;
 }
 
+/** 얼굴 높이 어림값 (고개 들기 계산용) */
+const HEAD_LIFT = 1.0;
+
 export class ChibiRig {
 	readonly id: string;
 	readonly root = new THREE.Group();
@@ -462,8 +465,24 @@ export class ChibiRig {
 		return all;
 	}
 
+	/**
+	 * 위에서 내려다보는 구도에서도 얼굴이 보이게, 카메라 쪽을 향한 사람은 고개를 살짝 든다 (시안처럼).
+	 * 카메라가 높을수록, 몸이 카메라를 향할수록 많이 든다.
+	 */
+	private faceCheat(camera: THREE.Camera | undefined, wp: { x: number; z: number }): number {
+		if (!camera) return 0;
+		const c = camera.position;
+		const dx = c.x - wp.x;
+		const dz = c.z - wp.z;
+		const flat = Math.hypot(dx, dz);
+		const elev = Math.atan2(c.y - HEAD_LIFT, flat);
+		const yaw = this.root.rotation.y;
+		const facing = (Math.sin(yaw) * dx + Math.cos(yaw) * dz) / (flat || 1);
+		return clamp((elev - 0.15) * 1.1, 0, 0.4) * clamp(facing, 0, 1);
+	}
+
 	/** 매 프레임: 엔진 상태를 그대로 옮긴다 */
-	update(time: number) {
+	update(time: number, camera?: THREE.Camera, faceCamera = false) {
 		const ch = this.ch;
 		this.root.visible = ch.visible;
 		this.shadow.visible = ch.visible;
@@ -484,7 +503,11 @@ export class ChibiRig {
 		this.body.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
 		this.body.position.y = pose.bob;
 		this.pelvis.rotation.set(pose.lean, pose.torsoYaw, pose.roll, 'YXZ');
-		this.head.rotation.set(pose.headPitch - pose.lean * 0.4, pose.headYaw, pose.headRoll - pose.roll * 0.5, 'YXZ');
+		// 카메라를 향한 사람은 옆 사람을 볼 때도 고개를 반쯤만 돌린다 (얼굴이 보이게)
+		const fc = faceCamera ? this.faceCheat(camera, wp) : 0;
+		const turn = 1 - (fc / 0.4) * 0.8;
+		this.pelvis.rotation.y = pose.torsoYaw * turn;
+		this.head.rotation.set(pose.headPitch - pose.lean * 0.4 - fc, pose.headYaw * turn, pose.headRoll - pose.roll * 0.5, 'YXZ');
 
 		const [a0, a1] = this.arms as [THREE.Group, THREE.Group];
 		a0.rotation.set(pose.arm0.x, 0, -pose.arm0.out, 'XZY');

@@ -59,17 +59,22 @@ export const TABLE_HEIGHT = 0.5;
 
 const AISLE = { left: -1.75, right: 1.75, back: -2.5, front: 2.75 } as const;
 export const MEETING_Z = [-1.15, -0.15, 0.85] as const;
-/** 창가 찻자리 탁자 셋 (시안처럼 한 줄). 무리가 둘이면 양옆, 하나면 가운데에 앉는다 */
-export const TEA_ROW = [
-	{ x: -1.62, z: -3.75 },
-	{ x: 0, z: -3.75 },
-	{ x: 1.62, z: -3.75 },
+/**
+ * 찻자리 탁자 셋 (시안): 양옆 둘은 앞으로, 가운데 하나는 창가 쪽 뒤로 엇갈려 놓는다.
+ * 무리가 둘이면 양옆, 하나면 가운데에 앉는다
+ */
+export const TEA_SPOTS = [
+	{ x: -1.55, z: -3.05 },
+	{ x: 0, z: -4.05 },
+	{ x: 1.55, z: -3.05 },
 ] as const;
+/** 가운데 탁자에 셋 이상 앉으면 창가 벽에 닿지 않게 앞으로 당긴다 */
+const TEA_CENTER_CROWDED_Z = -3.55;
 const STOOL_Z = 3.7;
 /** 배달원이 다니는 카운터 앞 길 (빈 스툴 앞) */
 const STRIP_Z = 5.3;
 /** 찻자리 양옆 자리가 화면 쪽으로 돌아앉는 각도 */
-const TEA_SIDE_YAW = (32 * Math.PI) / 180;
+const TEA_SIDE_YAW = (22 * Math.PI) / 180;
 const STOOL_X = [-0.62, -0.07, 0.48, 1.03, 1.58, 2.13] as const;
 
 /**
@@ -188,7 +193,7 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 		});
 		return { id: `tea:${ti}`, center: { x: tx, z: tz }, radius, seats: ids };
 	});
-	const spareTables = TEA_ROW.filter((p) => !placed.some((q) => q.x === p.x)).map((p) => ({ x: p.x, z: p.z }));
+	const spareTables = TEA_SPOTS.filter((p) => !placed.some((q) => q.x === p.x)).map((p) => ({ x: p.x, z: p.z }));
 
 	// 짜장면 카운터: 스툴에 앉아 카메라 쪽(+z)을 본다. 배달원은 카운터 앞(+z 쪽)에서 내려놓는다
 	const stools: string[] = [];
@@ -245,7 +250,11 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 export function teaPlacement(groupSizes: number[]): { x: number; z: number; guests: number }[] {
 	const n = Math.min(groupSizes.length, 3);
 	const slots = n === 3 ? [0, 1, 2] : n === 2 ? [0, 2] : n === 1 ? [1] : [];
-	return slots.map((k, i) => ({ ...TEA_ROW[k]!, guests: Math.max(1, Math.min(groupSizes[i]!, n === 3 ? 1 : 3)) }));
+	return slots.map((k, i) => {
+		const guests = Math.max(1, Math.min(groupSizes[i]!, n === 3 ? 1 : 3));
+		const spot = TEA_SPOTS[k]!;
+		return { x: spot.x, z: k === 1 && guests >= 2 ? TEA_CENTER_CROWDED_Z : spot.z, guests };
+	});
 }
 
 /** 노드 사이의 가장 짧은 길 (다익스트라). 노드 좌표 목록을 돌려준다. */

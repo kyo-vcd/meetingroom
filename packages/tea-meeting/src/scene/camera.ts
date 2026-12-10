@@ -15,7 +15,7 @@ export const SHOTS: Record<Shot, ShotDef> = {
 	tea: { pos: [0, 4.6, 5.0], look: [0, 0.75, -3.75], fov: 50 },
 	counter: { pos: [0.75, 2.4, 9.0], look: [0.75, 0.85, 3.9], fov: 36 },
 	/** 엔딩 전체 구도: 시안처럼 앞에서 낮게 비스듬히 내려다본다 */
-	cafe: { pos: [-0.3, 14.3, 19.8], look: [-0.3, 1.05, -0.3], fov: 23.5 },
+	cafe: { pos: [-0.45, 15.9, 26.6], look: [-0.45, 1.05, 0.25], fov: 18 },
 };
 
 const ASPECT = 390 / 844;
@@ -59,7 +59,7 @@ export function framePoints(points: THREE.Vector3[], dir: THREE.Vector3, fov: nu
 	return { pos: pos.toArray() as ShotDef['pos'], look: center.toArray() as ShotDef['look'], fov };
 }
 
-const TEA_DIR = new THREE.Vector3(0, 0.45, 1);
+const TEA_DIR = new THREE.Vector3(0, 0.72, 1);
 const COUNTER_DIR = new THREE.Vector3(0, 0.24, 1);
 
 /** 엔딩: 앉아 있는 몇 사람(한 커플, 솔로 둘)을 화면 폭에 맞춰 잡는다 */
