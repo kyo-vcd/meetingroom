@@ -15,14 +15,14 @@ describe.each(scenarios)('시나리오 %s', (key) => {
 		const phases = w.events.filter((e) => e.type === 'phase').map((e) => e.phase);
 		expect(phases).toEqual(PHASES);
 
-		// 커플은 커플석에, 솔로는 스툴에 앉아 있다
-		for (const [m, f] of w.outcome.couples) {
-			for (const id of [m, f]) {
+		// 매칭된 사람들은 한 탁자에, 솔로는 스툴에 앉아 있다
+		for (const g of w.outcome.groups) {
+			const table = w.ch(g.host).seat!.id.split(':').slice(0, 2).join(':');
+			for (const id of [g.host, ...g.guests]) {
 				const ch = w.ch(id);
 				expect(ch.seated, `${id} seated`).toBe(true);
-				expect(ch.seat!.id.startsWith('tea:'), `${id} at tea table`).toBe(true);
+				expect(ch.seat!.id.startsWith(`${table}:`), `${id} at ${table}`).toBe(true);
 			}
-			expect(w.ch(m).seat!.id.slice(0, 5)).toBe(w.ch(f).seat!.id.slice(0, 5));
 		}
 		for (const id of w.outcome.solos) {
 			expect(w.ch(id).seat?.kind, `${id} on stool`).toBe('stool');
@@ -42,8 +42,8 @@ describe.each(scenarios)('시나리오 %s', (key) => {
 
 describe('결정성', () => {
 	it('같은 씨앗이면 같은 연출이 나온다', () => {
-		const a = new Simulation(presetScript('two', 5)).runToEnd().world;
-		const b = new Simulation(presetScript('two', 5)).runToEnd().world;
+		const a = new Simulation(presetScript('pair', 5)).runToEnd().world;
+		const b = new Simulation(presetScript('pair', 5)).runToEnd().world;
 		const snap = (w: typeof a) => w.ids.map((id) => [w.ch(id).pos.x.toFixed(6), w.ch(id).pos.z.toFixed(6), w.ch(id).headYaw.toFixed(6)].join(','));
 		expect(snap(a)).toEqual(snap(b));
 		expect(a.events.length).toBe(b.events.length);
@@ -51,7 +51,7 @@ describe('결정성', () => {
 
 	it('씨앗이 다르면 입장 순서가 달라진다', () => {
 		const order = (seed: number) =>
-			new Simulation(presetScript('two', seed))
+			new Simulation(presetScript('pair', seed))
 				.runToEnd()
 				.world.events.filter((e) => e.type === 'enter')
 				.map((e) => e.id)

@@ -523,6 +523,8 @@ function avoidance(ch: Character, w: CharacterWorld, dir: V2): { slow: number; o
 					nx /= nl;
 					nz /= nl;
 				}
+				// 이미 상대의 길에서 멀어지는 중이면 멈추지 않고 그대로 비켜 간다
+				if (nl >= 0.05 && dir.x * nx + dir.z * nz > 0.5) continue;
 				offset = { x: nx * 0.55, z: nz * 0.55 };
 				slow = Math.min(slow, clamp((d - 0.75) / 0.35, 0, 1));
 				if (ch.gaze === null) ch.look({ kind: 'char', id: o.id }, 0.8);

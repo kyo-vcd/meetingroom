@@ -81,7 +81,8 @@ export function groupShot(w: World, ids: string[], shot: 'tea' | 'counter'): Sho
 		const c = w.stage.counter;
 		const xs = pts.map((p) => p.x);
 		pts.push(new THREE.Vector3(Math.min(...xs), c.height, c.z1), new THREE.Vector3(Math.max(...xs), c.height, c.z1));
-		return framePoints(pts, COUNTER_DIR, 40, { minDist: 3.2, margin: 0.15 });
+		// 혼자면 너무 꽉 차지 않게 조금 물러난다
+		return framePoints(pts, COUNTER_DIR, 40, { minDist: ids.length === 1 ? 4.2 : 3.2, margin: 0.15 });
 	}
 	return framePoints(pts, TEA_DIR, 44, { minDist: 3.2, margin: 0.15 });
 }

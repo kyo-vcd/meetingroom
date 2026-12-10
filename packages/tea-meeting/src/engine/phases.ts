@@ -1,14 +1,14 @@
 import { TABLE_HEIGHT } from '../stage/layout';
 import { avoidGazeChance, gazeHold, reactionDelay, reactionScale, walkSpeed } from '../motion/personality';
 import type { Character } from './character';
+import { rankFor } from '../script';
 import { DELIVERY_ID, join, sleep, until, type Co, type Task, type World } from './world';
 
-/** 일곱 단계를 차례로 진행한다 */
+/** 여섯 단계를 차례로 진행한다. 매칭은 사주 점수로 정해져 있고, 연출은 그것을 보여 준다 */
 export function* runMeeting(w: World): Co {
 	yield* entrance(w);
 	yield* intro(w);
 	yield* compat(w);
-	yield* choose(w);
 	yield* reveal(w);
 	yield* move(w);
 	yield* ending(w);
@@ -66,11 +66,9 @@ function* enterOne(w: World, ch: Character): Co {
 function* intro(w: World): Co {
 	w.setPhase('intro');
 	w.camera = 'meeting';
-	const men = w.ids.filter((id) => w.gender(id) === 'male');
-	const women = w.ids.filter((id) => w.gender(id) === 'female');
 	const bySeat = (ids: string[]) => [...ids].sort((a, b) => w.meetingSeat.get(a)!.localeCompare(w.meetingSeat.get(b)!));
-	const m = bySeat(men);
-	const f = bySeat(women);
+	const m = bySeat(w.sideIds('left'));
+	const f = bySeat(w.sideIds('right'));
 	const order: string[] = [];
 	for (let i = 0; i < Math.max(m.length, f.length); i++) {
 		if (m[i]) order.push(m[i]!);
@@ -128,10 +126,10 @@ function* compat(w: World): Co {
 					if (shy) x.later(0.5, () => x.look({ kind: 'point', x: x.pos.x * 0.6, y: TABLE_HEIGHT, z: x.pos.z }, 0.8));
 				});
 			}
-			// 같은 성별의 다른 사람은 그쪽을 본다
+			// 같은 쪽의 다른 사람은 그쪽을 본다
 			for (const o of w.ids.map((id) => w.ch(id))) {
 				if (o === a || o === b || !o.rng.chance(0.45)) continue;
-				const target = w.gender(o.id) === 'male' ? b : a;
+				const target = w.side(o.id) === 'left' ? b : a;
 				o.later(reactionDelay(o.personality, o.rng) + 0.2, () => o.look({ kind: 'char', id: target.id }, 0.8));
 			}
 		} else if (s <= 20) {
@@ -142,130 +140,106 @@ function* compat(w: World): Co {
 		} else if (a.rng.chance(0.3)) {
 			a.later(0.2, () => a.look({ kind: 'char', id: f }, 0.6));
 		}
+		// 한 사람의 점수가 다 나오면 그 사람은 1위를 본다
+		const row = w.ui.compat.pairs.filter(([, r]) => r === f);
+		if (row[row.length - 1]![0] === m) {
+			const top = rankFor(w.script, f)[0];
+			if (top) b.later(0.5, () => b.look({ kind: 'char', id: top }, 1.0));
+			yield* sleep(w, 0.5);
+		}
 	}
 	yield* sleep(w, 1.4);
-}
-
-// ---------- 4. 마음 선택 ----------
-
-function* choose(w: World): Co {
-	w.setPhase('choose');
 	w.ui.compat.visible = false;
-	w.ui.decided.clear();
-	const tasks = w.ids.map((id) => w.spawn(decide(w, w.ch(id))));
-	yield* join(tasks);
-	yield* sleep(w, 0.8);
 }
 
-function* decide(w: World, ch: Character): Co {
-	yield* sleep(w, ch.rng.range(0, 0.6));
-	ch.play('chin', { dur: 2.6 });
-	for (const c of ch.rng.shuffle(w.opposite(ch.id))) {
-		const hold = 0.45 + 0.5 * ch.personality.boldness + ch.rng.range(0, 0.3);
-		ch.look({ kind: 'char', id: c }, hold);
-		yield* sleep(w, hold + 0.15);
-	}
-	ch.look({ kind: 'point', x: ch.pos.x * 0.6, y: TABLE_HEIGHT, z: ch.pos.z }, 0.8);
-	yield* sleep(w, 0.5 + ch.rng.range(0, 0.8));
-	ch.play('nod', { scale: 1.1 });
-	w.ui.decided.add(ch.id);
-	w.log('decided', { id: ch.id });
-	yield* sleep(w, 0.6);
-	ch.play('tapFinger', { dur: 1.4 });
-}
+// ---------- 4. 매칭 발표 ----------
 
-// ---------- 5. 결과 공개 ----------
-
+/** 오른쪽 사람마다 궁합 1위인 왼쪽 사람에게 화살을 쏜다. 점수가 낮은 매칭부터, 가장 높은 매칭을 마지막에 */
 function* reveal(w: World): Co {
 	w.setPhase('reveal');
 	w.ui.arrows = [];
-	const women = w.ids.filter((id) => w.gender(id) === 'female');
-	const men = w.ids.filter((id) => w.gender(id) === 'male');
+	const right = w.sideIds('right');
+	const best = (r: string) => {
+		const h = rankFor(w.script, r)[0];
+		return h ? w.score(h, r) : -1;
+	};
+	const order = [...right].sort((a, b) => best(a) - best(b));
 	const got: Record<string, string[]> = Object.fromEntries(w.ids.map((id) => [id, [] as string[]]));
-	for (const from of [...women, ...men]) {
-		const to = w.script.picks[from];
-		if (!to) continue;
+	yield* sleep(w, 0.6);
+	for (const from of order) {
 		const c = w.ch(from);
-		const t = w.ch(to);
+		const to = w.outcome.matchOf[from];
 		yield* sleep(w, 0.45);
+		if (!to) {
+			// 누구와도 점수가 모자랐다
+			const top = rankFor(w.script, from)[0];
+			if (top) c.look({ kind: 'char', id: top }, 1.0);
+			c.play('sigh');
+			c.showEmote('cloud', 3.5);
+			c.setMood('sad');
+			w.log('unmatched', { id: from });
+			yield* sleep(w, 1.6);
+			continue;
+		}
+		const t = w.ch(to);
 		c.look({ kind: 'char', id: to }, 2.2);
 		c.play('throwHeart', { scale: reactionScale(c.personality) });
 		yield* sleep(w, 0.25);
-		const arrow = { from, to, t0: w.time, dur: 0.9, mutual: false };
-		w.ui.arrows.push(arrow);
-		w.log('arrow', { from, to });
+		w.ui.arrows.push({ from, to, t0: w.time, dur: 0.9, mutual: true });
+		w.log('arrow', { from, to, score: w.score(to, from) });
 		yield* sleep(w, 0.9);
 		got[to]!.push(from);
+		const already = got[to]!.length - 1;
 
 		// 받은 사람의 반응
 		t.later(reactionDelay(t.personality, t.rng) * 0.6, () => {
 			t.look({ kind: 'char', id: from }, 1.4);
-			if (t.personality.shyness >= 0.5) {
+			if (already > 0) t.play('surprise', { scale: reactionScale(t.personality) * 1.2 });
+			else if (t.personality.shyness >= 0.5) {
 				t.play('coverMouth');
 				t.blushTarget = 0.9;
 				t.later(2.5, () => (t.blushTarget = 0.2));
-			} else {
-				t.play('surprise', { scale: reactionScale(t.personality) });
-			}
-			t.showEmote('exclaim', 1.0);
+			} else t.play('surprise', { scale: reactionScale(t.personality) });
+			t.showEmote(already > 0 ? 'sparkle' : 'exclaim', already > 0 ? 2.4 : 1.0);
 		});
-
-		if (got[to]!.length >= 2) {
-			t.later(0.6, () => t.showEmote('sparkle', 2.4));
-			const rivals = got[to]!.map((id) => w.ch(id));
-			for (const r of rivals) {
-				const other = rivals.find((x) => x !== r);
-				if (other) r.later(r.rng.range(0.5, 1.0), () => r.look({ kind: 'char', id: other.id }, 0.9));
-			}
+		yield* sleep(w, 0.45);
+		const ha = c.headPos();
+		const hb = t.headPos();
+		w.ui.bursts.push({ x: (ha.x + hb.x) / 2, y: Math.max(ha.y, hb.y) + 0.35, z: (ha.z + hb.z) / 2, t0: w.time });
+		for (const [x, y] of [
+			[c, t],
+			[t, c],
+		] as const) {
+			x.later(x.rng.range(0, 0.25), () => {
+				x.look({ kind: 'char', id: y.id }, 3);
+				x.play(x.personality.expressiveness >= 0.6 ? 'clap' : 'laugh', { scale: reactionScale(x.personality) });
+				x.express('happy', 3);
+				x.showEmote('heart', 3);
+				x.blushTarget = 0.7;
+			});
 		}
-
-		// 서로 골랐다
-		if (w.script.picks[to] === from && got[from]!.includes(to)) {
-			arrow.mutual = true;
-			const back = w.ui.arrows.find((a) => a.from === to && a.to === from);
-			if (back) back.mutual = true;
-			yield* sleep(w, 0.45);
-			const ha = c.headPos();
-			const hb = t.headPos();
-			w.ui.bursts.push({ x: (ha.x + hb.x) / 2, y: Math.max(ha.y, hb.y) + 0.35, z: (ha.z + hb.z) / 2, t0: w.time });
-			for (const [x, y] of [
-				[c, t],
-				[t, c],
-			] as const) {
-				x.later(x.rng.range(0, 0.25), () => {
-					x.look({ kind: 'char', id: y.id }, 3);
-					x.play(x.personality.expressiveness >= 0.6 ? 'clap' : 'laugh', { scale: reactionScale(x.personality) });
-					x.express('happy', 3);
-					x.showEmote('heart', 3);
-					x.blushTarget = 0.7;
-				});
-			}
-			w.log('couple', { a: from, b: to });
-			yield* sleep(w, 1.0);
+		// 먼저 매칭된 사람들은 새로 온 사람을 쳐다본다
+		for (const r of got[to]!.slice(0, -1).map((id) => w.ch(id))) {
+			r.later(r.rng.range(0.4, 0.9), () => {
+				r.look({ kind: 'char', id: from }, 1.0);
+				r.play('awkwardLaugh');
+				r.showEmote('sweat', 1.6);
+			});
 		}
-		yield* sleep(w, 0.5);
+		w.log('match', { host: to, guest: from });
+		yield* sleep(w, 1.2);
 	}
 
-	// 고른 사람이 다른 사람을 골랐을 때, 아무도 고르지 않았을 때
+	// 아무와도 매칭되지 않은 왼쪽 사람
 	yield* sleep(w, 0.6);
-	for (const id of w.ids) {
+	for (const id of w.sideIds('left')) {
+		if (got[id]!.length) continue;
 		const ch = w.ch(id);
-		if (w.partnerOf(id)) continue;
-		const target = w.script.picks[id];
-		if (got[id]!.length === 0) {
-			ch.later(ch.rng.range(0.1, 0.7), () => {
-				ch.play('sigh');
-				ch.showEmote('cloud', 3.5);
-				ch.setMood('sad');
-			});
-		} else if (target) {
-			ch.later(ch.rng.range(0.1, 0.7), () => {
-				ch.look({ kind: 'char', id: target }, 1.0);
-				ch.play('awkwardLaugh');
-				ch.showEmote('sweat', 2);
-				ch.setMood('blank');
-			});
-		}
+		ch.later(ch.rng.range(0.1, 0.7), () => {
+			ch.play('sigh');
+			ch.showEmote('cloud', 3.5);
+			ch.setMood('sad');
+		});
 	}
 	yield* sleep(w, 3.0);
 }
@@ -277,15 +251,20 @@ function* move(w: World): Co {
 	w.camera = 'overview';
 	w.ui.arrows = [];
 	const tasks: Task[] = [];
-	const tableOrder = [0, 2, 1];
-	w.outcome.couples.forEach(([m, f], i) => {
-		const table = w.stage.coupleTables[tableOrder[i]!]!;
+	const tables = w.stage.teaTables;
+	// 탁자가 셋이면 양옆 탁자부터 채운다 (창가 안쪽 탁자는 마지막)
+	const tableOrder = tables.length === 3 ? [0, 2, 1] : tables.map((_, i) => i);
+	w.outcome.groups.forEach((g, i) => {
+		const table = tables[tableOrder[i]!]!;
 		const color = TEA_COLORS[i % TEA_COLORS.length]!;
-		for (const [k, seatId] of table.seats.entries()) {
-			const s = w.stage.seats.get(seatId)!;
-			w.props.teaCups.push({ x: table.center.x + (k === 0 ? -0.2 : 0.2), z: s.seat.z + 0.06, seat: seatId, color, t: w.time });
+		for (const seatId of table.seats) {
+			const s = w.stage.seats.get(seatId)!.seat;
+			const dx = s.x - table.center.x;
+			const dz = s.z - table.center.z;
+			const d = Math.hypot(dx, dz);
+			w.props.teaCups.push({ x: table.center.x + (dx / d) * 0.24, z: table.center.z + (dz / d) * 0.24 + 0.04, seat: seatId, color, t: w.time });
 		}
-		tasks.push(w.spawn(coupleGo(w, w.ch(m), w.ch(f), table.seats)));
+		tasks.push(w.spawn(groupGo(w, w.ch(g.host), g.guests.map((id) => w.ch(id)), table.seats)));
 	});
 	const stools = stoolsFor(w.outcome.solos.length).map((i) => w.stage.stools[i]!);
 	// 문에서 먼 사람부터 앉도록 x 큰 자리부터 나눈다
@@ -303,9 +282,11 @@ export function stoolsFor(n: number): number[] {
 	return pref.slice(0, n).sort((a, b) => a - b);
 }
 
-function* coupleGo(w: World, m: Character, f: Character, seats: [string, string]): Co {
-	yield* sleep(w, m.rng.range(0.2, 0.8));
-	const [bold, other] = m.personality.boldness >= f.personality.boldness ? [m, f] : [f, m];
+function* groupGo(w: World, host: Character, guests: Character[], seats: string[]): Co {
+	yield* sleep(w, host.rng.range(0.2, 0.8));
+	const first = guests[0]!;
+	// 대담한 쪽이 먼저 손을 내민다
+	const [bold, other] = host.personality.boldness >= first.personality.boldness ? [host, first] : [first, host];
 	bold.look({ kind: 'char', id: other.id }, 1.2);
 	bold.play('offerHand');
 	yield* sleep(w, 0.6);
@@ -314,20 +295,23 @@ function* coupleGo(w: World, m: Character, f: Character, seats: [string, string]
 	bold.standUp();
 	yield* sleep(w, bold.rng.range(0.2, 0.4));
 	other.standUp();
-	// 두 사람이 같은 속도로 걷는다
-	const common = Math.min(walkSpeed(m.personality, 'normal'), walkSpeed(f.personality, 'normal'));
-	for (const [ch, seat] of [
-		[m, seats[0]],
-		[f, seats[1]],
-	] as const) {
+	const all = [host, ...guests];
+	// 다 같이 같은 속도로 걷는다
+	const common = Math.min(...all.map((c) => walkSpeed(c.personality, 'normal')));
+	all.forEach((ch, k) => {
+		if (k >= 2) {
+			ch.wait(0.3 * (k - 1));
+			ch.standUp();
+		}
 		ch.setMood('happy');
-		ch.goSit(seat, w, { gait: 'normal', speedMul: common / walkSpeed(ch.personality, 'normal') });
+		ch.goSit(seats[k]!, w, { gait: 'normal', speedMul: common / walkSpeed(ch.personality, 'normal') });
 		ch.then(() => {
-			ch.look({ kind: 'char', id: ch === m ? f.id : m.id }, 1.5);
+			const look = k === 0 ? guests[0]! : host;
+			ch.look({ kind: 'char', id: look.id }, 1.5);
 			ch.setMood('smile');
 		});
-	}
-	yield* until(() => m.idle && f.idle);
+	});
+	yield* until(() => all.every((c) => c.idle));
 }
 
 function* soloGo(w: World, ch: Character, stool: string, delay: number): Co {
@@ -336,10 +320,10 @@ function* soloGo(w: World, ch: Character, stool: string, delay: number): Co {
 	yield* until(() => ch.idle);
 	ch.play('sigh');
 	yield* sleep(w, 0.5);
-	const table = w.stage.coupleTables[0]!;
+	const table = w.stage.teaTables[0];
 	ch.goSit(stool, w, {
 		gait: 'sad',
-		onHalf: (c) => c.look({ kind: 'point', x: table.center.x, y: 0.9, z: table.center.z }, 1.2),
+		onHalf: table ? (c) => c.look({ kind: 'point', x: table.center.x, y: 0.9, z: table.center.z }, 1.2) : undefined,
 	});
 	yield* until(() => ch.idle);
 	ch.setMood('sad');
@@ -396,22 +380,19 @@ function* ending(w: World): Co {
 	const dur = 15;
 	const end = w.time + dur;
 	const tasks: Task[] = [];
-	for (const [m, f] of w.outcome.couples) {
-		tasks.push(w.spawn(teaLoop(w, w.ch(m), w.ch(f), end)));
-		tasks.push(w.spawn(teaLoop(w, w.ch(f), w.ch(m), end)));
-	}
+	for (const g of w.outcome.groups) for (const id of [g.host, ...g.guests]) tasks.push(w.spawn(teaLoop(w, w.ch(id), end)));
 	for (const id of w.outcome.solos) tasks.push(w.spawn(noodleLoop(w, w.ch(id), end)));
 	tasks.push(w.spawn(endingCamera(w, end)));
 	yield* join(tasks);
 }
 
-/** 세로 화면이라 한 번에 한 커플, 솔로는 둘씩 잡고 돌아가며 보여 준 뒤 전체로 빠진다 */
+/** 세로 화면이라 한 번에 한 탁자, 솔로는 둘씩 잡고 돌아가며 보여 준 뒤 전체로 빠진다 */
 function* endingCamera(w: World, end: number): Co {
-	const subjects: { shot: 'tea' | 'counter'; ids: string[] }[] = w.outcome.couples.map((c) => ({ shot: 'tea' as const, ids: [...c] }));
+	const subjects: { shot: 'tea' | 'counter'; ids: string[] }[] = w.outcome.groups.map((g) => ({ shot: 'tea' as const, ids: [g.host, ...g.guests] }));
 	const solos = [...w.outcome.solos].sort((a, b) => w.ch(a).pos.x - w.ch(b).pos.x);
 	const groups: string[][] = [];
 	for (let i = 0; i < solos.length; i += 2) groups.push(solos.slice(i, i + 2));
-	// 커플과 솔로를 번갈아
+	// 찻자리와 솔로를 번갈아
 	const counter = groups.map((ids) => ({ shot: 'counter' as const, ids }));
 	const order: typeof subjects = [];
 	for (let i = 0; i < Math.max(subjects.length, counter.length); i++) {
@@ -431,25 +412,34 @@ function* endingCamera(w: World, end: number): Co {
 	yield* until(() => w.time >= end);
 }
 
-function* teaLoop(w: World, ch: Character, partner: Character, end: number): Co {
+function* teaLoop(w: World, ch: Character, end: number): Co {
+	const loves = w.matchesOf(ch.id);
+	const mates = w.tableMates(ch.id);
 	yield* sleep(w, ch.rng.range(0.2, 1.4));
 	while (w.time < end - 2) {
+		const partner = w.ch(ch.rng.pick(loves));
 		const roll = ch.rng.next();
-		if (roll < 0.4) {
+		if (roll < 0.36) {
 			ch.play('drink');
 			ch.look({ kind: 'char', id: partner.id }, 1.2);
 			yield* sleep(w, 2.7);
-		} else if (roll < 0.65) {
+		} else if (roll < 0.6) {
 			ch.look({ kind: 'char', id: partner.id }, 2);
 			ch.play('talk', { dur: 1.8 });
 			yield* sleep(w, 2.0);
 			partner.later(partner.rng.range(0.2, 0.5), () => partner.play(partner.rng.chance(0.5) ? 'laugh' : 'nod'));
-		} else if (roll < 0.85) {
+		} else if (roll < 0.8) {
 			ch.look({ kind: 'char', id: partner.id }, 1.6);
 			ch.play('laugh');
 			ch.blushTarget = 0.6;
 			ch.later(1.5, () => (ch.blushTarget = 0.2));
 			yield* sleep(w, 1.5);
+		} else if (roll < 0.9 && mates.length > loves.length) {
+			// 같은 사람에게 매칭된 사람끼리 눈치를 본다
+			const rival = w.ch(ch.rng.pick(mates.filter((m) => !loves.includes(m))));
+			ch.look({ kind: 'char', id: rival.id }, 0.9);
+			ch.express('blank', 1.0);
+			yield* sleep(w, 1.1);
 		} else {
 			ch.look({ kind: 'point', x: ch.pos.x, y: 1.3, z: w.stage.window.z }, 1.4);
 			yield* sleep(w, 1.5);

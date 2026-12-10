@@ -1,10 +1,11 @@
 import type { MeetingScript, Participant } from './script';
 
-/** 기본 캐릭터 6명 (프로토타입용). 외형 키는 scene/looks.ts와 맞춘다 */
+/** 기본 캐릭터 6명 (프로토타입용). 왼쪽 셋은 주최 측(실제 고객), 오른쪽 셋은 상대(가상). 외형 키는 scene/looks.ts와 맞춘다 */
 export const PRESET_PARTICIPANTS: Participant[] = [
 	{
 		id: 'doyun',
 		name: '강도윤',
+		side: 'left',
 		gender: 'male',
 		look: 'doyun',
 		personality: { boldness: 0.9, shyness: 0.1, expressiveness: 0.7, restlessness: 0.4 },
@@ -14,6 +15,7 @@ export const PRESET_PARTICIPANTS: Participant[] = [
 	{
 		id: 'seojun',
 		name: '이서준',
+		side: 'left',
 		gender: 'male',
 		look: 'seojun',
 		personality: { boldness: 0.2, shyness: 0.85, expressiveness: 0.3, restlessness: 0.5 },
@@ -23,6 +25,7 @@ export const PRESET_PARTICIPANTS: Participant[] = [
 	{
 		id: 'taeo',
 		name: '박태오',
+		side: 'left',
 		gender: 'male',
 		look: 'taeo',
 		personality: { boldness: 0.6, shyness: 0.2, expressiveness: 0.9, restlessness: 0.7 },
@@ -32,6 +35,7 @@ export const PRESET_PARTICIPANTS: Participant[] = [
 	{
 		id: 'jia',
 		name: '한지아',
+		side: 'right',
 		gender: 'female',
 		look: 'jia',
 		personality: { boldness: 0.75, shyness: 0.15, expressiveness: 0.35, restlessness: 0.2 },
@@ -41,6 +45,7 @@ export const PRESET_PARTICIPANTS: Participant[] = [
 	{
 		id: 'harin',
 		name: '윤하린',
+		side: 'right',
 		gender: 'female',
 		look: 'harin',
 		personality: { boldness: 0.35, shyness: 0.4, expressiveness: 0.75, restlessness: 0.8 },
@@ -50,6 +55,7 @@ export const PRESET_PARTICIPANTS: Participant[] = [
 	{
 		id: 'sua',
 		name: '최수아',
+		side: 'right',
 		gender: 'female',
 		look: 'sua',
 		personality: { boldness: 0.4, shyness: 0.55, expressiveness: 0.8, restlessness: 0.3 },
@@ -58,39 +64,51 @@ export const PRESET_PARTICIPANTS: Participant[] = [
 	},
 ];
 
+/** scores[왼쪽][오른쪽]. 오른쪽 사람마다 가장 높은 왼쪽 사람에게 매칭된다 */
 export const PRESET_SCORES: MeetingScript['scores'] = {
 	doyun: { jia: 54, harin: 11, sua: 93 },
 	seojun: { jia: 38, harin: 85, sua: 42 },
 	taeo: { jia: 95, harin: 49, sua: 75 },
 };
 
-export type ScenarioKey = 'three' | 'two' | 'rush' | 'none';
+export type ScenarioKey = 'spread' | 'pair' | 'all' | 'cut';
 
-/** 모든 경우의 동작을 확인하기 위한 결과 모음 */
-export const SCENARIOS: Record<ScenarioKey, { label: string; picks: Record<string, string> }> = {
-	three: {
-		label: '3커플',
-		picks: { doyun: 'sua', sua: 'doyun', seojun: 'harin', harin: 'seojun', taeo: 'jia', jia: 'taeo' },
+/** 모든 경우의 연출을 확인하기 위한 점수 모음 */
+export const SCENARIOS: Record<ScenarioKey, { label: string; scores: MeetingScript['scores']; minScore?: number }> = {
+	spread: { label: '1:1 세 탁자', scores: PRESET_SCORES },
+	pair: {
+		label: '한 명에게 둘',
+		scores: {
+			doyun: { jia: 54, harin: 11, sua: 62 },
+			seojun: { jia: 38, harin: 85, sua: 40 },
+			taeo: { jia: 95, harin: 49, sua: 88 },
+		},
 	},
-	two: {
-		label: '2커플',
-		picks: { doyun: 'sua', sua: 'doyun', taeo: 'jia', jia: 'taeo', seojun: 'harin', harin: 'taeo' },
+	all: {
+		label: '한 명에게 셋',
+		scores: {
+			doyun: { jia: 54, harin: 21, sua: 72 },
+			seojun: { jia: 38, harin: 70, sua: 42 },
+			taeo: { jia: 95, harin: 78, sua: 88 },
+		},
 	},
-	rush: {
-		label: '한 명에게 몰림',
-		picks: { doyun: 'sua', seojun: 'sua', taeo: 'sua', sua: 'taeo', jia: 'doyun', harin: 'seojun' },
-	},
-	none: {
-		label: '전원 솔로',
-		picks: { doyun: 'jia', jia: 'seojun', seojun: 'sua', sua: 'taeo', taeo: 'harin', harin: 'doyun' },
+	cut: {
+		label: '60점 미만 탈락',
+		minScore: 60,
+		scores: {
+			doyun: { jia: 54, harin: 11, sua: 93 },
+			seojun: { jia: 38, harin: 55, sua: 42 },
+			taeo: { jia: 95, harin: 49, sua: 75 },
+		},
 	},
 };
 
 export function presetScript(scenario: ScenarioKey, seed: number): MeetingScript {
+	const sc = SCENARIOS[scenario] ?? SCENARIOS.spread;
 	return {
 		seed,
 		participants: PRESET_PARTICIPANTS,
-		scores: PRESET_SCORES,
-		picks: SCENARIOS[scenario].picks,
+		scores: sc.scores,
+		...(sc.minScore !== undefined ? { minScore: sc.minScore } : {}),
 	};
 }

@@ -8,8 +8,6 @@ background:#fffdf8;color:#2b1f24;border:2.5px solid #3a2a2e;font-size:13px;line-
 box-shadow:0 3px 0 rgba(58,42,46,.35);white-space:normal;word-break:keep-all;pointer-events:none;will-change:transform,opacity}
 .tm-bubble:after{content:"";position:absolute;left:50%;bottom:-9px;width:12px;height:12px;background:#fffdf8;
 border-right:2.5px solid #3a2a2e;border-bottom:2.5px solid #3a2a2e;transform:translateX(-50%) rotate(45deg)}
-.tm-badge{position:absolute;left:0;top:0;width:22px;height:22px;border-radius:11px;background:#ff6b8b;color:#fff;
-border:2px solid #3a2a2e;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .tm-name{position:absolute;left:0;top:0;padding:1px 7px;border-radius:9px;background:rgba(43,28,24,.78);color:#fff6e6;
 font-size:10.5px;line-height:15px;font-weight:700;white-space:nowrap;pointer-events:none;letter-spacing:-.2px;will-change:transform}
 @keyframes tm-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1}}
@@ -19,7 +17,6 @@ font-size:10.5px;line-height:15px;font-weight:700;white-space:nowrap;pointer-eve
 /** 말풍선처럼 글자가 필요한 것은 HTML로 그린다 (캔버스 위에 겹친다) */
 export class BubbleLayer {
 	private bubbles = new Map<string, { el: HTMLDivElement; text: string }>();
-	private badges = new Map<string, HTMLDivElement>();
 	private names = new Map<string, { el: HTMLDivElement; w: number }>();
 	private v = new THREE.Vector3();
 
@@ -31,9 +28,8 @@ export class BubbleLayer {
 	update(camera: THREE.Camera, width: number, height: number) {
 		const w = this.world;
 		for (const ch of w.chars.values()) {
-			// 머리 위 이름표. 말풍선과 하트는 이름표 위로 올린다
+			// 머리 위 이름표. 말풍선은 이름표 위로 올린다
 			let nameTop = Infinity;
-			let nameX = 0;
 			let tag = this.names.get(ch.id);
 			// 카운터를 잡을 때 주방 벽 뒤에 있는 사람, 카메라 뒤에 있는 사람은 이름을 숨긴다
 			const hp = ch.headPos();
@@ -48,9 +44,7 @@ export class BubbleLayer {
 					this.names.set(ch.id, tag);
 				}
 				if (!tag.w) tag.w = tag.el.offsetWidth;
-				const h = ch.headPos();
-				const p = this.project(camera, h.x, h.y + 0.4, h.z, width, height);
-				nameX = p.x;
+				const p = this.project(camera, hp.x, hp.y + 0.4, hp.z, width, height);
 				nameTop = p.y - 17;
 				tag.el.style.display = 'block';
 				tag.el.style.transform = `translate(${p.x - tag.w / 2}px, ${nameTop}px)`;
@@ -85,22 +79,6 @@ export class BubbleLayer {
 				view.el.style.opacity = String(fade);
 				view.el.style.transform = `translate(${x}px, ${y}px) scale(${pop * (0.85 + 0.15 * fade)})`;
 			}
-
-			const decided = w.phase === 'choose' && w.ui.decided.has(ch.id);
-			let badge = this.badges.get(ch.id);
-			if (!decided) {
-				if (badge) badge.style.display = 'none';
-				continue;
-			}
-			if (!badge) {
-				badge = document.createElement('div');
-				badge.className = 'tm-badge';
-				badge.textContent = '♥';
-				this.root.appendChild(badge);
-				this.badges.set(ch.id, badge);
-			}
-			badge.style.display = 'flex';
-			badge.style.transform = `translate(${nameX - 11}px, ${nameTop - 26}px)`;
 		}
 	}
 
@@ -116,7 +94,6 @@ export class BubbleLayer {
 
 	dispose() {
 		for (const v of this.bubbles.values()) v.el.remove();
-		for (const b of this.badges.values()) b.remove();
 		for (const n of this.names.values()) n.el.remove();
 	}
 }

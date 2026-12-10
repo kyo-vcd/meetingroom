@@ -1,29 +1,46 @@
 import { describe, expect, it } from 'vitest';
 import { presetScript } from '../src/presets';
-import { resolveOutcome } from '../src/script';
+import { rankFor, resolveOutcome } from '../src/script';
 import { stoolsFor } from '../src/engine';
 
-describe('resolveOutcome', () => {
-	it('서로 고른 경우만 커플이 된다', () => {
-		const o = resolveOutcome(presetScript('two', 1));
-		expect(o.couples).toEqual([
-			['doyun', 'sua'],
-			['taeo', 'jia'],
+describe('resolveOutcome (사주 점수로 매칭)', () => {
+	it('오른쪽 사람은 저마다 점수가 가장 높은 왼쪽 사람에게 간다', () => {
+		const o = resolveOutcome(presetScript('spread', 1));
+		expect(o.groups).toEqual([
+			{ host: 'doyun', guests: ['sua'] },
+			{ host: 'seojun', guests: ['harin'] },
+			{ host: 'taeo', guests: ['jia'] },
 		]);
+		expect(o.solos).toEqual([]);
+	});
+
+	it('한 사람에게 둘이 몰리면 한 탁자에 앉고, 점수 높은 순으로 줄 선다', () => {
+		const o = resolveOutcome(presetScript('pair', 1));
+		expect(o.groups).toEqual([
+			{ host: 'seojun', guests: ['harin'] },
+			{ host: 'taeo', guests: ['jia', 'sua'] },
+		]);
+		expect(o.solos).toEqual(['doyun']);
+	});
+
+	it('세 명이 모두 한 사람에게 매칭될 수 있다', () => {
+		const o = resolveOutcome(presetScript('all', 1));
+		expect(o.groups).toEqual([{ host: 'taeo', guests: ['jia', 'sua', 'harin'] }]);
+		expect(o.solos).toEqual(['doyun', 'seojun']);
+		expect(o.matchOf).toEqual({ jia: 'taeo', harin: 'taeo', sua: 'taeo' });
+	});
+
+	it('기준 점수보다 낮으면 매칭하지 않는다', () => {
+		const o = resolveOutcome(presetScript('cut', 1));
+		expect(o.groups.map((g) => g.host)).toEqual(['doyun', 'taeo']);
 		expect(o.solos).toEqual(['seojun', 'harin']);
 	});
 
-	it('한 명에게 몰리면 그 사람이 고른 한 명만 커플이 된다', () => {
-		const o = resolveOutcome(presetScript('rush', 1));
-		expect(o.couples).toEqual([['taeo', 'sua']]);
-		expect(o.received.sua).toEqual(['doyun', 'seojun', 'taeo']);
-		expect(o.solos).toHaveLength(4);
-	});
-
-	it('엇갈리면 전원 솔로다', () => {
-		const o = resolveOutcome(presetScript('none', 1));
-		expect(o.couples).toEqual([]);
-		expect(o.solos).toHaveLength(6);
+	it('점수가 같으면 참가 순서가 앞선 사람', () => {
+		const s = presetScript('spread', 1);
+		const o = resolveOutcome({ ...s, scores: { doyun: { jia: 80, harin: 80, sua: 80 }, seojun: { jia: 80, harin: 80, sua: 80 }, taeo: { jia: 80, harin: 80, sua: 80 } } });
+		expect(o.groups).toEqual([{ host: 'doyun', guests: ['jia', 'harin', 'sua'] }]);
+		expect(rankFor(s, 'harin')).toEqual(['seojun', 'taeo', 'doyun']);
 	});
 });
 

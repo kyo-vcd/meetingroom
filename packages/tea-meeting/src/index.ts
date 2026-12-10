@@ -6,5 +6,5 @@ export { TeaMeetingStage, STAGE_WIDTH, STAGE_HEIGHT, type TeaMeetingStageProps }
 export { LOOKS, ELEMENT_COLOR, type Look, type HairStyle } from './scene/looks';
 export { Simulation, PHASES, type Phase, type Violation } from './engine';
 export type { WorldEvent } from './engine/world';
-export { resolveOutcome, scoreOf, type MeetingScript, type Participant, type Personality, type Outcome, type Gender, type Element } from './script';
+export { resolveOutcome, rankFor, scoreOf, type MeetingScript, type Participant, type Personality, type Outcome, type Group, type Side, type Gender, type Element } from './script';
 export { PRESET_PARTICIPANTS, PRESET_SCORES, SCENARIOS, presetScript, type ScenarioKey } from './presets';

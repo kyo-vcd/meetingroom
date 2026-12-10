@@ -34,14 +34,13 @@ interface Hud {
 	phase: Phase;
 	compatVisible: boolean;
 	compatRevealed: number;
-	decided: number;
 }
 
 /** 궁합다방 한 판. script만 주면 처음부터 끝까지 재생한다 */
 export function TeaMeetingStage({ script, speed = 1, paused = false, debug = false, onEvent, onFinish, onReady, style }: TeaMeetingStageProps) {
 	const sim = useMemo(() => new Simulation(script, { check: true }), [script]);
 	const overlayRef = useRef<HTMLDivElement>(null);
-	const [hud, setHud] = useState<Hud>({ phase: 'entrance', compatVisible: false, compatRevealed: 0, decided: 0 });
+	const [hud, setHud] = useState<Hud>({ phase: 'entrance', compatVisible: false, compatRevealed: 0 });
 	const cbs = useRef({ onEvent, onFinish });
 	cbs.current = { onEvent, onFinish };
 
@@ -160,10 +159,9 @@ function StageScene({
 			phase: world.phase,
 			compatVisible: world.ui.compat.visible,
 			compatRevealed: world.ui.compat.revealed,
-			decided: world.ui.decided.size,
 		};
 		const p = last.current;
-		if (!p || p.phase !== h.phase || p.compatVisible !== h.compatVisible || p.compatRevealed !== h.compatRevealed || p.decided !== h.decided) {
+		if (!p || p.phase !== h.phase || p.compatVisible !== h.compatVisible || p.compatRevealed !== h.compatRevealed) {
 			last.current = h;
 			onHud(h);
 		}
@@ -195,18 +193,17 @@ const PHASE_LABEL: Record<Phase, string> = {
 	entrance: '입장',
 	intro: '자기소개',
 	compat: '궁합 공개',
-	choose: '마음 선택',
-	reveal: '결과 발표',
+	reveal: '매칭 발표',
 	move: '자리 이동',
 	ending: '엔딩',
 	done: '끝',
 };
-const PHASE_ORDER: Phase[] = ['entrance', 'intro', 'compat', 'choose', 'reveal', 'move', 'ending'];
+const PHASE_ORDER: Phase[] = ['entrance', 'intro', 'compat', 'reveal', 'move', 'ending'];
 
 function HudView({ hud, sim }: { hud: Hud; sim: Simulation }) {
 	const w = sim.world;
-	const men = w.script.participants.filter((p) => p.gender === 'male');
-	const women = w.script.participants.filter((p) => p.gender === 'female');
+	const left = w.script.participants.filter((p) => p.side === 'left');
+	const right = w.script.participants.filter((p) => p.side === 'right');
 	const step = PHASE_ORDER.indexOf(hud.phase) + 1;
 	const short = (name: string) => (name.length >= 3 ? name.slice(1) : name);
 	const chip: CSSProperties = {
@@ -222,7 +219,7 @@ function HudView({ hud, sim }: { hud: Hud; sim: Simulation }) {
 		fontWeight: 700,
 		letterSpacing: 0.2,
 	};
-	const { couples, solos } = w.outcome;
+	const { groups, solos } = w.outcome;
 	return (
 		<div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
 			<div style={chip}>{step > 0 ? `${step}단계 · ${PHASE_LABEL[hud.phase]}` : PHASE_LABEL[hud.phase]}</div>
@@ -241,12 +238,14 @@ function HudView({ hud, sim }: { hud: Hud; sim: Simulation }) {
 						animation: 'tm-in .3s ease-out',
 					}}
 				>
-					<div style={{ fontSize: 14, fontWeight: 800, color: '#ffe7b0', marginBottom: 6 }}>궁합표</div>
+					<div style={{ fontSize: 14, fontWeight: 800, color: '#ffe7b0', marginBottom: 6 }}>
+						사주 궁합표 <span style={{ fontSize: 11, fontWeight: 600, color: '#c9b9a6' }}>· 열마다 1위와 매칭</span>
+					</div>
 					<table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14, textAlign: 'center' }}>
 						<thead>
 							<tr>
 								<th />
-								{women.map((f) => (
+								{right.map((f) => (
 									<th key={f.id} style={{ fontWeight: 600, color: '#c9b9a6', padding: '2px 0' }}>
 										{short(f.name)}
 									</th>
@@ -254,20 +253,31 @@ function HudView({ hud, sim }: { hud: Hud; sim: Simulation }) {
 							</tr>
 						</thead>
 						<tbody>
-							{men.map((m) => (
+							{left.map((m) => (
 								<tr key={m.id}>
 									<td style={{ textAlign: 'left', color: '#c9b9a6', padding: '3px 0 3px 4px' }}>{short(m.name)}</td>
-									{women.map((f) => {
+									{right.map((f) => {
 										const idx = w.ui.compat.pairs.findIndex(([a, b]) => a === m.id && b === f.id);
 										const shown = idx < hud.compatRevealed;
+										// 그 열이 다 공개되면 1위를 표시한다
+										const colDone = w.ui.compat.pairs.every(([, b], i) => b !== f.id || i < hud.compatRevealed);
+										const top = colDone && w.outcome.matchOf[f.id] === m.id;
 										const s = w.score(m.id, f.id);
-										const color = s >= 70 ? '#ff7a9a' : s <= 20 ? '#8b8496' : '#f4e4c6';
+										const color = top ? '#ff7a9a' : s <= 20 ? '#8b8496' : '#f4e4c6';
 										return (
-											<td key={f.id} style={{ padding: '3px 0', fontWeight: s >= 70 ? 800 : 600, color }}>
+											<td key={f.id} style={{ padding: '3px 0', fontWeight: top ? 800 : 600, color }}>
 												{shown ? (
-													<span style={{ display: 'inline-block', animation: 'tm-pop .35s ease-out' }}>
+													<span
+														style={{
+															display: 'inline-block',
+															animation: 'tm-pop .35s ease-out',
+															padding: '0 6px',
+															borderRadius: 8,
+															background: top ? 'rgba(255,122,154,.18)' : 'transparent',
+														}}
+													>
 														{s}
-														{s >= 70 ? ' ♥' : ''}
+														{top ? ' ♥' : ''}
 													</span>
 												) : (
 													<span style={{ opacity: 0.3 }}>?</span>
@@ -281,9 +291,9 @@ function HudView({ hud, sim }: { hud: Hud; sim: Simulation }) {
 					</table>
 				</div>
 			)}
-			{hud.phase === 'choose' && (
-				<div style={{ ...chip, left: '50%', top: 56, transform: 'translateX(-50%)', borderColor: 'rgba(255,122,154,.7)', color: '#ffd1dc' }}>
-					마음을 정하는 중… {hud.decided}/{w.ids.length}
+			{hud.phase === 'reveal' && (
+				<div style={{ ...chip, left: '50%', top: 56, transform: 'translateX(-50%)', whiteSpace: 'nowrap', borderColor: 'rgba(255,122,154,.7)', color: '#ffd1dc' }}>
+					사주 궁합 1위와 매칭!
 				</div>
 			)}
 			{(hud.phase === 'ending' || hud.phase === 'done') && (
@@ -302,7 +312,7 @@ function HudView({ hud, sim }: { hud: Hud; sim: Simulation }) {
 						whiteSpace: 'nowrap',
 					}}
 				>
-					{couples.length ? `커플 ${couples.length}쌍` : '커플 없음'} · {solos.length ? `짜장면 ${solos.length}그릇` : '짜장면 0그릇'}
+					{groups.length ? `찻자리 ${groups.length}곳` : '매칭 없음'} · {`짜장면 ${solos.length}그릇`}
 				</div>
 			)}
 		</div>

@@ -223,11 +223,11 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 	g.add(runner);
 	g.add(bigVase(mt.x, mcz));
 
-	// 커플석 둥근 탁자: 레이스 받침, 꽃병, 다과 접시
+	// 찻자리 둥근 탁자: 레이스 받침, 꽃병, 다과 접시
 	const doily = doilyTexture();
-	for (const t of stage.coupleTables) {
+	for (const t of stage.teaTables) {
 		const tg = new THREE.Group();
-		const ttop = outlined(new THREE.CylinderGeometry(0.42, 0.42, 0.06, 32), toon(WOOD), 1.03);
+		const ttop = outlined(new THREE.CylinderGeometry(t.radius, t.radius, 0.06, 32), toon(WOOD), 1.03);
 		ttop.position.y = TABLE_HEIGHT;
 		const pedestal = mesh(
 			new THREE.LatheGeometry(
@@ -258,10 +258,16 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 		lace.position.y = TABLE_TOP + 0.003;
 		lace.receiveShadow = true;
 		tg.add(lace);
+		// 꽃병과 접시는 찻잔이 없는 쪽에 둔다
 		const v = smallVase('#fff2b8');
-		v.position.set(0, TABLE_TOP, -0.2);
 		const plate = sweetsPlate();
-		plate.position.set(0, TABLE_TOP, 0.12);
+		if (t.seats.length <= 2) {
+			v.position.set(0, TABLE_TOP, -0.2);
+			plate.position.set(0, TABLE_TOP, 0.12);
+		} else {
+			v.position.set(0, TABLE_TOP, 0.02);
+			plate.position.set(0, TABLE_TOP, 0.24);
+		}
 		tg.add(v, plate);
 		tg.position.set(t.center.x, 0, t.center.z);
 		g.add(tg);

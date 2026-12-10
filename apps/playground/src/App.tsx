@@ -6,10 +6,10 @@ const SPEEDS = [0.5, 1, 2, 4];
 
 /**
  * 연출 확인용 화면. 게임 화면은 390×844로 고정이고, 조작판은 그 옆(좁으면 아래)에 둔다.
- * 주소 옵션: ?scenario=three&seed=7&speed=2&debug=1&at=60&ui=0
+ * 주소 옵션: ?scenario=all&seed=7&speed=2&debug=1&at=60&ui=0
  */
 export function App() {
-	const [scenario, setScenario] = useState<ScenarioKey>((params.get('scenario') as ScenarioKey) ?? 'three');
+	const [scenario, setScenario] = useState<ScenarioKey>((params.get('scenario') as ScenarioKey) ?? 'spread');
 	const [seed, setSeed] = useState(Number(params.get('seed') ?? 1));
 	const [speed, setSpeed] = useState(Number(params.get('speed') ?? 1));
 	const [paused, setPaused] = useState(params.get('paused') === '1');

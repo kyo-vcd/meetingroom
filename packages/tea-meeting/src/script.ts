@@ -14,9 +14,14 @@ export interface Personality {
 	restlessness: number;
 }
 
+/** 왼쪽은 주최 측(실제 고객), 오른쪽은 상대(가상 인물) */
+export type Side = 'left' | 'right';
+
 export interface Participant {
 	id: string;
 	name: string;
+	side: Side;
+	/** 외형과 몸짓에만 쓴다. 매칭과는 상관없다 */
 	gender: Gender;
 	/** 캐릭터 외형 키 */
 	look: string;
@@ -30,43 +35,62 @@ export interface MeetingScript {
 	/** 연출 무작위의 씨앗. 같은 값이면 같은 연출 */
 	seed: number;
 	participants: Participant[];
-	/** scores[남자 id][여자 id] = 0~100. 궁합은 양방향이 같다 */
+	/** scores[왼쪽 id][오른쪽 id] = 사주 궁합 0~100. 양방향이 같다 */
 	scores: Record<string, Record<string, number>>;
-	/** 누가 누구를 골랐는지 */
-	picks: Record<string, string>;
+	/** 이 점수보다 낮으면 매칭하지 않는다 (없으면 모두 매칭) */
+	minScore?: number;
+}
+
+/** 한 탁자에 앉는 무리: 왼쪽 한 명과 그에게 매칭된 오른쪽 사람들 */
+export interface Group {
+	host: string;
+	/** 점수 높은 순 */
+	guests: string[];
 }
 
 export interface Outcome {
-	/** [남자 id, 여자 id], 남자 참가 순서대로 */
-	couples: [string, string][];
-	/** 커플이 되지 못한 사람, 참가 순서대로 */
+	/** 왼쪽 참가 순서대로 */
+	groups: Group[];
+	/** 아무와도 매칭되지 않은 사람, 참가 순서대로 */
 	solos: string[];
-	/** 각자 받은 선택 (고른 사람 id 목록) */
-	received: Record<string, string[]>;
+	/** 오른쪽 id → 매칭된 왼쪽 id */
+	matchOf: Record<string, string>;
 }
 
-/** 서로를 고른 경우에만 커플이다. */
+/**
+ * 사주 점수로 매칭한다. 오른쪽 사람은 저마다 점수가 가장 높은 왼쪽 사람에게 간다.
+ * 그래서 왼쪽 한 사람에게 여럿이 몰릴 수 있다. 점수가 같으면 참가 순서가 앞선 쪽.
+ */
 export function resolveOutcome(script: MeetingScript): Outcome {
-	const { participants, picks } = script;
-	const received: Record<string, string[]> = {};
-	for (const p of participants) received[p.id] = [];
-	for (const p of participants) {
-		const target = picks[p.id];
-		if (target && received[target]) received[target].push(p.id);
-	}
-	const couples: [string, string][] = [];
-	const paired = new Set<string>();
-	for (const p of participants) {
-		if (p.gender !== 'male') continue;
-		const target = picks[p.id];
-		if (target && picks[target] === p.id) {
-			couples.push([p.id, target]);
-			paired.add(p.id);
-			paired.add(target);
+	const left = script.participants.filter((p) => p.side === 'left').map((p) => p.id);
+	const right = script.participants.filter((p) => p.side === 'right').map((p) => p.id);
+	const matchOf: Record<string, string> = {};
+	for (const r of right) {
+		let best: string | null = null;
+		let bestScore = -Infinity;
+		for (const l of left) {
+			const s = scoreOf(script, l, r);
+			if (s > bestScore) {
+				best = l;
+				bestScore = s;
+			}
 		}
+		if (best && bestScore >= (script.minScore ?? -Infinity)) matchOf[r] = best;
 	}
-	const solos = participants.filter((p) => !paired.has(p.id)).map((p) => p.id);
-	return { couples, solos, received };
+	const groups: Group[] = [];
+	for (const l of left) {
+		const guests = right.filter((r) => matchOf[r] === l).sort((a, b) => scoreOf(script, l, b) - scoreOf(script, l, a));
+		if (guests.length) groups.push({ host: l, guests });
+	}
+	const matched = new Set(groups.flatMap((g) => [g.host, ...g.guests]));
+	const solos = script.participants.filter((p) => !matched.has(p.id)).map((p) => p.id);
+	return { groups, solos, matchOf };
+}
+
+/** 오른쪽 사람이 매긴 왼쪽 사람 순위 (점수 높은 순) */
+export function rankFor(script: MeetingScript, rightId: string): string[] {
+	const left = script.participants.filter((p) => p.side === 'left').map((p) => p.id);
+	return [...left].sort((a, b) => scoreOf(script, b, rightId) - scoreOf(script, a, rightId));
 }
 
 export function scoreOf(script: MeetingScript, a: string, b: string): number {

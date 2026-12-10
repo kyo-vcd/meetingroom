@@ -5,8 +5,8 @@ import type { PathFollower } from '../motion/path';
 import { Rng } from './rng';
 import type { GestureName } from './vocab';
 
-export type Phase = 'entrance' | 'intro' | 'compat' | 'choose' | 'reveal' | 'move' | 'ending' | 'done';
-export const PHASES: Phase[] = ['entrance', 'intro', 'compat', 'choose', 'reveal', 'move', 'ending', 'done'];
+export type Phase = 'entrance' | 'intro' | 'compat' | 'reveal' | 'move' | 'ending' | 'done';
+export const PHASES: Phase[] = ['entrance', 'intro', 'compat', 'reveal', 'move', 'ending', 'done'];
 export type Shot = 'overview' | 'meeting' | 'tea' | 'counter';
 
 export interface Arrow {
@@ -56,7 +56,7 @@ export class World implements CharacterWorld {
 	phase: Phase = 'entrance';
 	phaseStart = 0;
 	camera: Shot = 'overview';
-	/** 카메라가 따로 잡을 사람들 (자기소개하는 사람, 엔딩의 한 커플이나 솔로 둘) */
+	/** 카메라가 따로 잡을 사람들 (자기소개하는 사람, 엔딩의 한 탁자나 솔로 둘) */
 	focus: string[] | null = null;
 	finished = false;
 
@@ -68,10 +68,10 @@ export class World implements CharacterWorld {
 	readonly meetingSeat = new Map<string, string>();
 
 	readonly ui = {
+		/** pairs: [왼쪽 id, 오른쪽 id], 공개되는 순서 */
 		compat: { pairs: [] as [string, string][], revealed: 0, visible: false },
 		arrows: [] as Arrow[],
 		bursts: [] as Burst[],
-		decided: new Set<string>(),
 	};
 	readonly props = {
 		meetingCups: [] as { x: number; z: number; seat: string }[],
@@ -86,7 +86,7 @@ export class World implements CharacterWorld {
 	constructor(script: MeetingScript) {
 		this.script = script;
 		this.outcome = resolveOutcome(script);
-		this.stage = buildStage();
+		this.stage = buildStage(this.outcome.groups.map((g) => g.guests.length));
 		this.rng = new Rng(script.seed);
 		this.ids = script.participants.map((p) => p.id);
 		script.participants.forEach((p, i) => {
@@ -100,12 +100,13 @@ export class World implements CharacterWorld {
 			ch.placeAt(this.stage.outsideNode, this.stage, Math.PI / 2);
 			ch.visible = false;
 		}
-		const men = script.participants.filter((p) => p.gender === 'male').map((p) => p.id);
-		const women = script.participants.filter((p) => p.gender === 'female').map((p) => p.id);
-		this.ui.compat.pairs = men.flatMap((m) => women.map((f) => [m, f] as [string, string]));
-		this.rng.shuffle(men).forEach((id, i) => this.meetingSeat.set(id, this.stage.meeting.male[i]!));
-		this.rng.shuffle(women).forEach((id, i) => this.meetingSeat.set(id, this.stage.meeting.female[i]!));
-		for (const seatId of [...this.stage.meeting.male, ...this.stage.meeting.female]) {
+		const left = this.sideIds('left');
+		const right = this.sideIds('right');
+		// 오른쪽 사람마다 한 줄씩 공개한다
+		this.ui.compat.pairs = right.flatMap((r) => left.map((l) => [l, r] as [string, string]));
+		this.rng.shuffle(left).forEach((id, i) => this.meetingSeat.set(id, this.stage.meeting.left[i]!));
+		this.rng.shuffle(right).forEach((id, i) => this.meetingSeat.set(id, this.stage.meeting.right[i]!));
+		for (const seatId of [...this.stage.meeting.left, ...this.stage.meeting.right]) {
 			const s = this.stage.seats.get(seatId)!;
 			this.props.meetingCups.push({ x: Math.sign(s.seat.x) * 0.38, z: s.seat.z + 0.08, seat: seatId });
 		}
@@ -142,21 +143,36 @@ export class World implements CharacterWorld {
 		return this.participants.get(id)?.gender;
 	}
 
+	side(id: string) {
+		return this.participants.get(id)?.side;
+	}
+
+	sideIds(side: 'left' | 'right'): string[] {
+		return this.script.participants.filter((p) => p.side === side).map((p) => p.id);
+	}
+
+	/** 맞은편 사람들 */
 	opposite(id: string): string[] {
-		const g = this.gender(id);
-		return this.ids.filter((o) => this.gender(o) !== g);
+		const s = this.side(id);
+		return this.ids.filter((o) => this.side(o) !== s);
 	}
 
 	score(a: string, b: string): number {
 		return scoreOf(this.script, a, b);
 	}
 
-	partnerOf(id: string): string | null {
-		for (const [m, f] of this.outcome.couples) {
-			if (m === id) return f;
-			if (f === id) return m;
-		}
-		return null;
+	/** 같은 탁자에 앉는 사람들 (자기 빼고). 매칭되지 않았으면 빈 목록 */
+	tableMates(id: string): string[] {
+		const g = this.outcome.groups.find((x) => x.host === id || x.guests.includes(id));
+		return g ? [g.host, ...g.guests].filter((o) => o !== id) : [];
+	}
+
+	/** 마음이 가는 사람: 왼쪽 사람은 매칭된 사람들, 오른쪽 사람은 자기를 맞아 준 왼쪽 사람 */
+	matchesOf(id: string): string[] {
+		const g = this.outcome.groups.find((x) => x.host === id);
+		if (g) return g.guests;
+		const host = this.outcome.matchOf[id];
+		return host ? [host] : [];
 	}
 
 	private lastWalkStart = -Infinity;
@@ -185,15 +201,19 @@ export class World implements CharacterWorld {
 			if (roll < 0.45) return front(0.45, 0.62);
 			if (roll < 0.62 && others.length) return { kind: 'char', id: r.pick(others) };
 			if (roll < 0.78) {
-				const t = this.stage.coupleTables[0]!;
+				const t = this.stage.teaTables[0];
+				if (!t) return null;
 				return { kind: 'point', x: t.center.x, y: 0.9, z: t.center.z };
 			}
 			return null;
 		}
-		const partner = this.partnerOf(ch.id);
-		if (partner && seat.id.startsWith('tea:')) {
+		const loves = this.matchesOf(ch.id);
+		if (loves.length && seat.id.startsWith('tea:')) {
 			const roll = r.next();
-			if (roll < 0.7) return { kind: 'char', id: partner };
+			const mates = this.tableMates(ch.id);
+			if (roll < 0.6) return { kind: 'char', id: r.pick(loves) };
+			// 같은 사람에게 매칭된 다른 사람을 슬쩍 본다
+			if (roll < 0.7) return { kind: 'char', id: r.pick(mates) };
 			if (roll < 0.9) return front(0.4, TABLE_HEIGHT);
 			return { kind: 'point', x: ch.pos.x, y: 1.3, z: this.stage.window.z };
 		}
@@ -203,7 +223,7 @@ export class World implements CharacterWorld {
 		if (p.shyness >= 0.5 && roll < 0.5) return front(0.45, TABLE_HEIGHT);
 		const seated = this.ids.filter((o) => o !== ch.id && this.ch(o).seated && this.ch(o).seat?.id.startsWith('meet:'));
 		if (seated.length && roll < 0.85) {
-			const opp = seated.filter((o) => this.gender(o) !== this.gender(ch.id));
+			const opp = seated.filter((o) => this.side(o) !== this.side(ch.id));
 			return { kind: 'char', id: r.pick(opp.length && r.chance(0.6) ? opp : seated) };
 		}
 		return null;
