@@ -43,31 +43,6 @@ function emoteTextures(): Record<EmoteKind, THREE.Texture> {
 		});
 	emoteTex = {
 		heart: canvasTexture(128, 128, (c) => heart(c, 64, 70, 1, '#ff4d6d')),
-		cloud: canvasTexture(160, 160, (c) => {
-			c.fillStyle = '#9aa3b5';
-			c.strokeStyle = INK;
-			c.lineWidth = 5;
-			c.beginPath();
-			c.arc(55, 70, 26, Math.PI * 0.5, Math.PI * 1.5);
-			c.arc(80, 50, 30, Math.PI, 0);
-			c.arc(110, 70, 24, Math.PI * 1.5, Math.PI * 0.5);
-			c.closePath();
-			c.fill();
-			c.stroke();
-			c.strokeStyle = '#6fa8e8';
-			c.lineWidth = 6;
-			c.lineCap = 'round';
-			for (const [x, y] of [
-				[55, 110],
-				[82, 122],
-				[108, 108],
-			] as const) {
-				c.beginPath();
-				c.moveTo(x, y);
-				c.lineTo(x - 5, y + 18);
-				c.stroke();
-			}
-		}),
 		sweat: canvasTexture(96, 96, (c) => {
 			c.beginPath();
 			c.moveTo(48, 12);
@@ -119,7 +94,7 @@ function emoteTextures(): Record<EmoteKind, THREE.Texture> {
 	return emoteTex;
 }
 
-const EMOTE_SIZE: Record<EmoteKind, number> = { heart: 0.3, cloud: 0.42, sweat: 0.2, sparkle: 0.36, exclaim: 0.3, question: 0.3, dots: 0.34 };
+const EMOTE_SIZE: Record<EmoteKind, number> = { heart: 0.3, sweat: 0.2, sparkle: 0.36, exclaim: 0.3, question: 0.3, dots: 0.34 };
 
 function sprite(tex: THREE.Texture): THREE.Sprite {
 	const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
@@ -327,9 +302,6 @@ export class StageFx {
 				case 'heart':
 					y += 0.04 * Math.sin(time * 5 + ch.id.length);
 					sp.scale.multiplyScalar(1 + 0.08 * Math.max(0, Math.sin(time * 9)));
-					break;
-				case 'cloud':
-					y += 0.08 + 0.025 * Math.sin(time * 1.7 + ch.id.length);
 					break;
 				case 'sparkle':
 					sp.material.rotation = time * 1.4;

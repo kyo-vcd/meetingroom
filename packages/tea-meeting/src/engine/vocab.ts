@@ -34,7 +34,7 @@ export type GestureName = keyof typeof GESTURES;
 
 export type Expression = 'neutral' | 'smile' | 'happy' | 'shy' | 'surprised' | 'sad' | 'blank' | 'moved' | 'chew' | 'talk' | 'yawn';
 
-export type EmoteKind = 'heart' | 'cloud' | 'sweat' | 'sparkle' | 'exclaim' | 'question' | 'dots';
+export type EmoteKind = 'heart' | 'sweat' | 'sparkle' | 'exclaim' | 'question' | 'dots';
 
 export type HeldProp = 'cup' | 'chopsticks' | 'box' | null;
 

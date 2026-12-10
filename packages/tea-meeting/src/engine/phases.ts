@@ -175,7 +175,6 @@ function* reveal(w: World): Co {
 			const top = rankFor(w.script, from)[0];
 			if (top) c.look({ kind: 'char', id: top }, 1.0);
 			c.play('sigh');
-			c.showEmote('cloud', 3.5);
 			c.setMood('sad');
 			w.log('unmatched', { id: from });
 			yield* sleep(w, 1.6);
@@ -237,7 +236,6 @@ function* reveal(w: World): Co {
 		const ch = w.ch(id);
 		ch.later(ch.rng.range(0.1, 0.7), () => {
 			ch.play('sigh');
-			ch.showEmote('cloud', 3.5);
 			ch.setMood('sad');
 		});
 	}
@@ -327,7 +325,6 @@ function* soloGo(w: World, ch: Character, stool: string, delay: number): Co {
 	});
 	yield* until(() => ch.idle);
 	ch.setMood('sad');
-	ch.showEmote('cloud', 1e9);
 }
 
 function* delivery(w: World, stools: string[]): Co {
