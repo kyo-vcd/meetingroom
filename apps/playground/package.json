@@ -1,0 +1,13 @@
+{
+  "name": "@meetingroom/playground",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "@yasaju/tea-meeting": "*"
+  }
+}

@@ -1,0 +1,38 @@
+# 궁합다방 (프로토타입)
+
+세 쌍이 미팅을 하고, 서로 고른 사람끼리 창가에서 차를 마시고, 선택받지 못한 사람은 카운터에서 혼자 짜장면을 먹는 3D 연출입니다.
+화면은 모바일 세로 390×844로 고정입니다. 설계는 [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md)에 있습니다.
+
+![플레이그라운드](docs/concept/prototype-playground.webp)
+
+## 실행
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+브라우저에서 http://localhost:5180 을 엽니다. 오른쪽 조작판에서 결과(3커플, 2커플, 한 명에게 몰림, 전원 솔로), 연출 씨앗, 재생 속도를 바꿀 수 있고, 아래쪽에 자연스러움 검사 결과가 나옵니다.
+
+주소 옵션: `?scenario=rush&seed=7&speed=2&debug=1&at=60&paused=1&ui=0`
+(`at`은 그 시각까지 미리 돌려 놓기, `ui=0`은 게임 화면만)
+
+## 검사
+
+```bash
+npm test
+```
+
+```bash
+npm run typecheck
+```
+
+## 구조
+
+- `packages/tea-meeting` (`@yasaju/tea-meeting`): 본 서비스에 그대로 옮길 패키지. 사주 계산은 하지 않고 `MeetingScript`(참가자, 궁합 점수, 선택)를 받아 재생만 합니다.
+  - `src/engine`: 화면 없이 도는 연출 엔진 (고정 1/60초, 같은 씨앗이면 같은 연출). 단계 진행, 걷기와 비켜서기, 앉고 서기, 시선, 몸짓, 자연스러움 검사.
+  - `src/scene`: React Three Fiber 화면. 캐릭터 몸과 얼굴, 자세 계산, 카메라, 말풍선, 효과.
+- `apps/playground`: 동작 확인용 화면.

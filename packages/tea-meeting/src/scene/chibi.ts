@@ -1,0 +1,436 @@
+import * as THREE from 'three';
+import type { Character } from '../engine/character';
+import { HEAD_HEIGHT, HIP_HEIGHT } from '../engine/character';
+import type { HeldProp } from '../engine/vocab';
+import { clamp } from '../motion/math';
+import { lookFor, type Look } from './looks';
+import { seatCheat } from './room';
+import { flat, hash01, INK, mesh, outlined, toon } from './materials';
+import { computeFace, computePose, type EyeShape, type MouthShape } from './pose';
+
+/** 머리 반지름과 찌그러뜨림 (가로로 살짝 넓다) */
+const R = 0.3;
+const SKULL = new THREE.Vector3(1.06, 0.96, 1);
+/** 골반 기준 머리 높이 */
+const NECK = HEAD_HEIGHT - HIP_HEIGHT;
+const SHOULDER_Y = 0.24;
+const SHOULDER_X = 0.18;
+const HAND_Y = -0.19;
+const Z = new THREE.Vector3(0, 0, 1);
+
+/** 머리 표면 위의 점과 법선 (u, v는 머리 중심 기준 x, y) */
+function onFace(u: number, v: number, lift = 0): { p: THREE.Vector3; n: THREE.Vector3 } {
+	const a = R * SKULL.x;
+	const b = R * SKULL.y;
+	const c = R * SKULL.z;
+	const z = c * Math.sqrt(Math.max(0, 1 - (u / a) ** 2 - (v / b) ** 2));
+	const n = new THREE.Vector3(u / (a * a), v / (b * b), z / (c * c)).normalize();
+	return { p: new THREE.Vector3(u, v, z).addScaledVector(n, lift), n };
+}
+
+function stick(obj: THREE.Object3D, u: number, v: number, lift = 0.002, spin = 0) {
+	const { p, n } = onFace(u, v, lift);
+	obj.position.copy(p);
+	obj.quaternion.setFromUnitVectors(Z, n);
+	if (spin) obj.rotateZ(spin);
+}
+
+const INK_MAT = new THREE.MeshBasicMaterial({ color: '#2b1f24' });
+const WHITE = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+const MOUTH = new THREE.MeshBasicMaterial({ color: '#9b3b45', side: THREE.DoubleSide });
+const GEO = {
+	eye: new THREE.SphereGeometry(0.05, 16, 12),
+	glint: new THREE.SphereGeometry(0.016, 8, 6),
+	arc: new THREE.TorusGeometry(0.038, 0.011, 6, 16, Math.PI),
+	line: new THREE.BoxGeometry(0.075, 0.014, 0.01),
+	brow: new THREE.CapsuleGeometry(0.009, 0.05, 2, 6),
+	mouthArc: new THREE.TorusGeometry(0.03, 0.009, 6, 14, Math.PI),
+	mouthO: new THREE.CircleGeometry(0.024, 16),
+	mouthD: new THREE.CircleGeometry(0.036, 16, Math.PI, Math.PI),
+	blush: new THREE.CircleGeometry(0.038, 16),
+};
+
+interface Eye {
+	root: THREE.Group;
+	open: THREE.Group;
+	happy: THREE.Mesh;
+	line: THREE.Mesh;
+	brow: THREE.Mesh;
+	side: number;
+}
+
+export class ChibiRig {
+	readonly id: string;
+	readonly root = new THREE.Group();
+	readonly shadow: THREE.Mesh;
+	private readonly body = new THREE.Group();
+	private readonly pelvis = new THREE.Group();
+	private readonly head = new THREE.Group();
+	private readonly arms: THREE.Group[] = [];
+	private readonly legs: THREE.Group[] = [];
+	private readonly eyes: Eye[] = [];
+	private readonly mouth: Record<MouthShape, THREE.Object3D>;
+	private readonly blushes: THREE.Mesh[] = [];
+	private readonly blushMat: THREE.MeshBasicMaterial;
+	private readonly hand = new THREE.Group();
+	private readonly props: Record<Exclude<HeldProp, null>, THREE.Object3D>;
+	private readonly seed: number;
+	private prevHeadYaw = 0;
+	private turnBlinkUntil = 0;
+
+	constructor(readonly ch: Character) {
+		this.id = ch.id;
+		this.seed = hash01(ch.id);
+		const look = lookFor(ch.lookKey);
+		this.root.name = `chibi:${ch.id}`;
+		this.root.add(this.body);
+		this.body.add(this.pelvis);
+		this.pelvis.position.y = HIP_HEIGHT;
+		this.pelvis.add(this.head);
+		this.head.position.y = NECK;
+
+		this.shadow = mesh(
+			new THREE.CircleGeometry(0.27, 20),
+			new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.18, depthWrite: false }),
+			false,
+		);
+		this.shadow.rotation.x = -Math.PI / 2;
+
+		this.buildBody(look);
+		this.buildFace();
+		this.buildHair(look);
+		this.blushMat = this.blushes[0]!.material as THREE.MeshBasicMaterial;
+		this.mouth = this.buildMouth();
+		this.props = this.buildProps();
+	}
+
+	private buildBody(look: Look) {
+		const skin = toon(look.skin ?? '#ffe1cc');
+		const top = toon(look.top);
+		const bottom = toon(look.bottom);
+		const torso = outlined(new THREE.CapsuleGeometry(0.16, 0.16, 6, 16), top, 1.06);
+		torso.position.y = 0.14;
+		torso.scale.set(1, 1, 0.85);
+		this.pelvis.add(torso);
+		if (look.band) {
+			const band = mesh(new THREE.TorusGeometry(0.15, 0.025, 8, 24), toon(look.band), false);
+			band.rotation.x = Math.PI / 2;
+			band.position.y = 0.2;
+			band.scale.set(1, 0.85, 1);
+			this.pelvis.add(band);
+		}
+		for (const sx of [-1, 1]) {
+			const hip = new THREE.Group();
+			hip.position.set(sx * 0.075, HIP_HEIGHT, 0);
+			const leg = outlined(new THREE.CapsuleGeometry(0.06, 0.1, 4, 10), bottom, 1.08);
+			leg.position.y = -0.1;
+			const shoe = outlined(new THREE.SphereGeometry(0.065, 12, 10), toon(look.shoes ?? '#5b3a2e'), 1.08);
+			shoe.scale.set(1, 0.7, 1.3);
+			shoe.position.set(0, -0.19, 0.02);
+			hip.add(leg, shoe);
+			this.body.add(hip);
+			this.legs.push(hip);
+		}
+		for (const sx of [-1, 1]) {
+			const sh = new THREE.Group();
+			sh.position.set(sx * SHOULDER_X, SHOULDER_Y, 0);
+			const arm = outlined(new THREE.CapsuleGeometry(0.05, 0.12, 4, 10), top, 1.08);
+			arm.position.y = -0.09;
+			const hand = outlined(new THREE.SphereGeometry(0.052, 12, 10), skin, 1.08);
+			hand.position.y = HAND_Y;
+			sh.add(arm, hand);
+			this.pelvis.add(sh);
+			this.arms.push(sh);
+		}
+		this.hand.position.set(0, HAND_Y, 0);
+		this.arms[1]!.add(this.hand);
+
+		const skull = outlined(new THREE.SphereGeometry(R, 32, 24), skin, 1.04);
+		skull.scale.copy(SKULL);
+		this.head.add(skull);
+	}
+
+	private buildFace() {
+		for (const side of [-1, 1]) {
+			const root = new THREE.Group();
+			const open = new THREE.Group();
+			const pupil = mesh(GEO.eye, INK_MAT, false);
+			pupil.scale.set(0.82, 1.15, 0.45);
+			const glint = mesh(GEO.glint, WHITE, false);
+			glint.position.set(0.014, 0.022, 0.02);
+			open.add(pupil, glint);
+			const happy = mesh(GEO.arc, INK_MAT, false);
+			const line = mesh(GEO.line, INK_MAT, false);
+			root.add(open, happy, line);
+			this.head.add(root);
+			const brow = mesh(GEO.brow, INK_MAT, false);
+			this.head.add(brow);
+			this.eyes.push({ root, open, happy, line, brow, side });
+
+			const blush = mesh(GEO.blush, new THREE.MeshBasicMaterial({ color: '#ff9fb0', transparent: true, opacity: 0, depthWrite: false }), false);
+			stick(blush, side * 0.17, -0.085, 0.004);
+			blush.scale.set(1.3, 0.8, 1);
+			if (this.blushes.length) blush.material = this.blushes[0]!.material;
+			this.head.add(blush);
+			this.blushes.push(blush);
+		}
+	}
+
+	private buildMouth(): Record<MouthShape, THREE.Object3D> {
+		const smile = mesh(GEO.mouthArc, INK_MAT, false);
+		const sad = mesh(GEO.mouthArc, INK_MAT, false);
+		const flatM = mesh(GEO.line, INK_MAT, false);
+		const o = mesh(GEO.mouthO, MOUTH, false);
+		const grin = mesh(GEO.mouthD, MOUTH, false);
+		const all = { smile, sad, flat: flatM, o, grin };
+		for (const m of Object.values(all)) this.head.add(m);
+		return all;
+	}
+
+	private buildHair(look: Look) {
+		const hairM = toon(look.hair);
+		const cap = outlined(new THREE.SphereGeometry(R * 1.08, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.5), hairM, 1.03);
+		cap.rotation.x = -0.35;
+		const back = outlined(new THREE.SphereGeometry(R * 1.06, 28, 18, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.4), hairM, 1.03);
+		back.rotation.x = -0.9;
+		this.head.add(cap, back);
+		const h = this.head;
+		switch (look.style) {
+			case 'short': {
+				for (const [x, z, r] of [
+					[0.05, 0.05, 0.2],
+					[-0.07, 0.02, -0.3],
+					[0.0, -0.08, 0.1],
+				] as const) {
+					const spike = outlined(new THREE.ConeGeometry(0.06, 0.11, 8), hairM, 1.05);
+					spike.position.set(x, R * 1.02, z);
+					spike.rotation.z = r;
+					h.add(spike);
+				}
+				break;
+			}
+			case 'glasses': {
+				const ahoge = mesh(new THREE.TorusGeometry(0.08, 0.012, 6, 16, Math.PI * 1.1), hairM);
+				ahoge.position.set(0.02, R * 1.12, 0);
+				ahoge.rotation.y = Math.PI / 2;
+				h.add(ahoge);
+				const frame = flat(INK);
+				for (const sx of [-1, 1]) {
+					const ring = mesh(new THREE.TorusGeometry(0.066, 0.01, 6, 24), frame, false);
+					stick(ring, sx * 0.105, -0.01, 0.028);
+					h.add(ring);
+				}
+				const bridge = mesh(new THREE.BoxGeometry(0.07, 0.01, 0.01), frame, false);
+				stick(bridge, 0, 0, 0.03);
+				h.add(bridge);
+				break;
+			}
+			case 'bandana': {
+				const band = outlined(new THREE.SphereGeometry(R * 1.12, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.32), toon('#e85d5d'), 1.03);
+				band.rotation.x = -0.25;
+				const knot = outlined(new THREE.SphereGeometry(0.05, 10, 8), toon('#e85d5d'), 1.08);
+				knot.position.set(0, 0.12, -R * 1.05);
+				h.add(band, knot);
+				break;
+			}
+			case 'bob': {
+				for (const sx of [-1, 1]) {
+					const side = outlined(new THREE.SphereGeometry(0.13, 16, 12), hairM, 1.05);
+					side.scale.set(0.6, 1.4, 1.0);
+					side.position.set(sx * 0.27, -0.08, -0.02);
+					h.add(side);
+				}
+				const fringe = outlined(
+					new THREE.SphereGeometry(R * 1.09, 28, 16, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.2, Math.PI * 0.12),
+					hairM,
+					1.02,
+				);
+				fringe.rotation.x = -0.2;
+				h.add(fringe);
+				break;
+			}
+			case 'wavy': {
+				const long = outlined(new THREE.CapsuleGeometry(0.22, 0.25, 6, 16), hairM, 1.04);
+				long.position.set(0, -0.2, -0.12);
+				long.scale.set(1.25, 1, 0.7);
+				const beret = outlined(new THREE.SphereGeometry(0.26, 24, 12), toon('#8e6bd6'), 1.04);
+				beret.scale.set(1.15, 0.35, 1.15);
+				beret.position.set(0.06, R * 0.95, -0.02);
+				beret.rotation.z = -0.3;
+				const nub = mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.05, 6), toon('#8e6bd6'));
+				nub.position.set(0.1, R * 1.07, -0.02);
+				h.add(long, beret, nub);
+				break;
+			}
+			case 'pony': {
+				const pony = outlined(new THREE.SphereGeometry(0.13, 16, 12), hairM, 1.05);
+				pony.scale.set(0.9, 1.4, 0.9);
+				pony.position.set(0, 0.02, -R * 1.15);
+				pony.name = 'pony';
+				h.add(pony);
+				const rib = toon('#ff8fb1');
+				for (const sx of [-1, 1]) {
+					const c = outlined(new THREE.ConeGeometry(0.06, 0.12, 4), rib, 1.08);
+					c.rotation.z = (sx * Math.PI) / 2;
+					c.position.set(sx * 0.07, 0.16, -R * 1.0);
+					h.add(c);
+				}
+				const k = outlined(new THREE.SphereGeometry(0.035, 8, 6), rib, 1.1);
+				k.position.set(0, 0.16, -R * 1.02);
+				h.add(k);
+				break;
+			}
+			case 'cap': {
+				const capM = toon('#eeeeee');
+				const c = outlined(new THREE.SphereGeometry(R * 1.12, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.42), capM, 1.03);
+				c.rotation.x = -0.15;
+				const brim = outlined(new THREE.CylinderGeometry(0.2, 0.2, 0.025, 20, 1, false, -Math.PI / 2, Math.PI), capM, 1.04);
+				brim.position.set(0, 0.13, 0.2);
+				brim.rotation.x = 0.15;
+				const logo = mesh(new THREE.CircleGeometry(0.05, 14), toon('#e85d5d'), false);
+				stick(logo, 0, 0.2, 0.04);
+				h.add(c, brim, logo);
+				break;
+			}
+		}
+	}
+
+	private buildProps(): Record<Exclude<HeldProp, null>, THREE.Object3D> {
+		const cup = new THREE.Group();
+		const body = outlined(new THREE.CylinderGeometry(0.05, 0.038, 0.07, 14), toon('#fff5e6'), 1.08);
+		cup.add(body);
+		cup.position.set(0, -0.03, 0.04);
+
+		const chopsticks = new THREE.Group();
+		for (const dx of [-0.012, 0.012]) {
+			const s = mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.22, 5), toon('#d9b27a'), false);
+			s.position.set(dx, -0.02, 0.07);
+			s.rotation.x = Math.PI / 2 - 0.3;
+			chopsticks.add(s);
+		}
+
+		const box = new THREE.Group();
+		const metal = new THREE.MeshStandardMaterial({ color: '#d7dde3', metalness: 0.75, roughness: 0.3 });
+		const b = outlined(new THREE.BoxGeometry(0.34, 0.26, 0.2), metal, 1.04);
+		b.position.set(0.05, -0.17, 0);
+		const handle = mesh(new THREE.TorusGeometry(0.05, 0.01, 6, 12, Math.PI), metal, false);
+		handle.position.set(0.05, -0.03, 0);
+		box.add(b, handle);
+
+		const all = { cup, chopsticks, box };
+		for (const p of Object.values(all)) {
+			p.visible = false;
+			this.hand.add(p);
+		}
+		return all;
+	}
+
+	/** 매 프레임: 엔진 상태를 그대로 옮긴다 */
+	update(time: number) {
+		const ch = this.ch;
+		this.root.visible = ch.visible;
+		this.shadow.visible = ch.visible;
+		if (!ch.visible) return;
+
+		const wp = ch.worldPos();
+		const pose = computePose(ch, time);
+		this.root.position.set(wp.x, pose.rootY, wp.z);
+		// 마주 보고 앉은 사람은 카메라 쪽으로 살짝 돌려 앉힌다 (연극의 '치팅'). 시선은 거의 그대로 둔다
+		const cheat = ch.seat ? seatCheat(ch.seat) * ch.sitBlend : 0;
+		this.root.rotation.y = ch.yaw + cheat;
+		pose.headYaw -= cheat * 0.5;
+		this.shadow.position.set(wp.x, 0.012, wp.z);
+		const sh = clamp(1 - pose.rootY * 0.6, 0.6, 1);
+		this.shadow.scale.setScalar(sh);
+
+		const s = pose.squash;
+		this.body.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
+		this.body.position.y = pose.bob;
+		this.pelvis.rotation.set(pose.lean, pose.torsoYaw, pose.roll, 'YXZ');
+		this.head.rotation.set(pose.headPitch - pose.lean * 0.4, pose.headYaw, pose.headRoll - pose.roll * 0.5, 'YXZ');
+
+		const [a0, a1] = this.arms as [THREE.Group, THREE.Group];
+		a0.rotation.set(pose.arm0.x, 0, -pose.arm0.out, 'XZY');
+		a1.rotation.set(pose.arm1.x, 0, pose.arm1.out, 'XZY');
+		this.legs[0]!.rotation.x = pose.leg0;
+		this.legs[1]!.rotation.x = pose.leg1;
+
+		// 손에 든 것
+		const held = ch.held ?? ch.carry;
+		for (const [k, obj] of Object.entries(this.props)) obj.visible = held === k;
+		// 컵은 기울지 않게 팔 회전을 되돌린다
+		this.props.cup.rotation.set(-pose.arm1.x, 0, 0);
+		this.props.box.rotation.set(-pose.arm1.x, 0, -pose.arm1.out);
+
+		this.updateFace(time);
+	}
+
+	private updateFace(time: number) {
+		const ch = this.ch;
+		const f = computeFace(ch, time, this.seed);
+		// 고개를 크게 돌리면 눈을 깜빡인다
+		const turnSpeed = Math.abs(ch.headYaw - this.prevHeadYaw);
+		this.prevHeadYaw = ch.headYaw;
+		if (turnSpeed > 0.035 && time > this.turnBlinkUntil + 0.6) this.turnBlinkUntil = time + 0.14;
+		let blink = f.blink;
+		if (time < this.turnBlinkUntil) blink = Math.max(blink, 1 - Math.abs(this.turnBlinkUntil - time - 0.07) / 0.07);
+
+		const lx = f.lookX * 0.035;
+		const ly = f.lookY * 0.025;
+		for (const e of this.eyes) {
+			const shape: EyeShape = f.eyes;
+			const u = e.side * 0.105 + lx * (shape === 'open' || shape === 'big' || shape === 'small' ? 1 : 0.3);
+			const v = -0.01 + ly;
+			stick(e.root, u, v, 0.004);
+			const roundEye = shape === 'open' || shape === 'big' || shape === 'small';
+			const closed = roundEye && blink > 0.75;
+			e.open.visible = roundEye && !closed;
+			e.happy.visible = shape === 'happy';
+			e.line.visible = shape === 'line' || closed;
+			if (e.open.visible) {
+				const sc = shape === 'big' ? 1.22 : shape === 'small' ? 0.68 : 1;
+				e.open.scale.set(sc, sc * (1 - 0.85 * blink), sc);
+			}
+			if (e.happy.visible) e.happy.rotation.z = 0;
+			e.line.scale.set(shape === 'line' ? 1 : 0.8, 1, 1);
+			// 눈썹
+			const bv = 0.088 + 0.022 * f.browLift + (f.eyes === 'big' ? 0.012 : 0);
+			stick(e.brow, e.side * 0.11, bv, 0.004, Math.PI / 2 - e.side * 0.4 * f.browTilt);
+		}
+
+		for (const [k, m] of Object.entries(this.mouth)) m.visible = k === f.mouth;
+		const m = this.mouth[f.mouth];
+		const mo = f.mouthOpen;
+		switch (f.mouth) {
+			case 'smile':
+				stick(m, 0, -0.098, 0.003, Math.PI);
+				m.scale.set(mo, mo, 1);
+				break;
+			case 'sad':
+				stick(m, 0, -0.125, 0.003);
+				m.scale.set(0.9, 0.8, 1);
+				break;
+			case 'flat':
+				stick(m, 0, -0.11, 0.003);
+				m.scale.set(0.5, 1, 1);
+				break;
+			case 'o':
+				stick(m, 0, -0.105, 0.003);
+				m.scale.set(0.85 + 0.15 * mo, mo, 1);
+				break;
+			case 'grin':
+				stick(m, 0, -0.092, 0.003);
+				m.scale.set(mo, mo, 1);
+				break;
+		}
+
+		this.blushMat.opacity = clamp(0.25 + 0.6 * f.blush, 0, 0.9);
+	}
+
+	dispose() {
+		const shared = new Set<THREE.BufferGeometry>(Object.values(GEO));
+		this.root.traverse((o) => {
+			if (o instanceof THREE.Mesh && !shared.has(o.geometry)) o.geometry.dispose();
+		});
+	}
+}
