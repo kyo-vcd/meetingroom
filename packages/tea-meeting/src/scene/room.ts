@@ -283,7 +283,7 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 	return g;
 }
 
-/** 엔딩에 놓이는 가로 긴 탁자 (시안): 둘레에 의자 여섯, 가운데 러너와 꽃병, 찻잔과 냅킨 */
+/** 엔딩에 놓이는 가로 긴 탁자: 창가로 물러나 찻자리 뒤 배경이 된다. 앞과 양 끝에 의자, 가운데 러너와 꽃병, 찻잔과 냅킨 */
 function longTable(): THREE.Group {
 	const g = new THREE.Group();
 	const L = LONG_TABLE.length;
@@ -312,13 +312,10 @@ function longTable(): THREE.Group {
 	const vase = bigVase(0, 0);
 	vase.position.set(0, TABLE_TOP, 0);
 	g.add(vase);
-	// 의자: 뒤로 셋, 앞으로 둘(가운데는 비워 화면을 열어 둔다), 양 끝에 하나씩
+	// 의자: 창가 쪽은 비우고, 앞으로 둘(가운데는 찻자리 탁자 자리라 비운다), 양 끝에 하나씩
 	const chairs: [number, number, number][] = [
-		[-0.72, -W / 2 - 0.3, 0],
-		[0, -W / 2 - 0.3, 0],
-		[0.72, -W / 2 - 0.3, 0],
-		[-0.62, W / 2 + 0.3, Math.PI],
-		[0.62, W / 2 + 0.3, Math.PI],
+		[-0.85, W / 2 + 0.3, Math.PI],
+		[0.85, W / 2 + 0.3, Math.PI],
 		[-L / 2 - 0.3, 0, Math.PI / 2],
 		[L / 2 + 0.3, 0, -Math.PI / 2],
 	];
@@ -329,10 +326,10 @@ function longTable(): THREE.Group {
 	}
 	// 찻잔과 냅킨: 앞쪽 자리 앞에 하나씩, 뒤쪽 가운데 하나
 	for (const [x, z] of [
-		[-0.62, W / 2 - 0.2],
-		[0.62, W / 2 - 0.2],
-		[-0.72, -W / 2 + 0.2],
-		[0.72, -W / 2 + 0.2],
+		[-0.85, W / 2 - 0.18],
+		[0.85, W / 2 - 0.18],
+		[-L / 2 + 0.2, 0],
+		[L / 2 - 0.2, 0],
 	] as const) {
 		g.add(teacup(x, z));
 		const nap = mesh(new THREE.BoxGeometry(0.16, 0.006, 0.18), toon('#f4ecdc'), false);
@@ -341,8 +338,6 @@ function longTable(): THREE.Group {
 		g.add(nap);
 	}
 	g.position.set(LONG_TABLE.x, 0, LONG_TABLE.z);
-	// 시안처럼 가게와 반대로 살짝 비스듬히 (오른쪽 끝이 안쪽으로)
-	g.rotation.y = 0.1;
 	return g;
 }
 
@@ -994,7 +989,7 @@ const SHOP = {
 	redDark: '#5e1c18',
 } as const;
 /** 엔딩의 가로 긴 탁자 자리 */
-const LONG_TABLE = { x: -0.15, z: -1.15, length: 2.5, width: 0.95 } as const;
+const LONG_TABLE = { x: 0, z: -4.25, length: 2.5, width: 0.8 } as const;
 /** 가게 바닥이 시작되는 선 (카운터 앞면과 입구 문틀) */
 const SHOP_GROUND_Z = 4.62;
 

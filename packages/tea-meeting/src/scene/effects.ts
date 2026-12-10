@@ -213,6 +213,8 @@ export class StageFx {
 		// 차를 마시는 사람의 컵은 탁자에서 사라지고 손에 들린다
 		const drinking = new Set<string>();
 		for (const ch of w.chars.values()) if (ch.held === 'cup' && ch.seat) drinking.add(ch.seat.id);
+		// 회의 탁자는 엔딩 장면에 없으므로 그 찻잔도 함께 감춘다
+		for (const p of this.meetingCups) p.obj.visible = !w.ui.cafe;
 		for (const p of [...this.meetingCups, ...this.teaCups]) {
 			const cup = p.obj.getObjectByName('cup');
 			const tea = p.obj.getObjectByName('tea');
