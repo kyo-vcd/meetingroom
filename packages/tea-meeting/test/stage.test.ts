@@ -13,7 +13,7 @@ describe.each(LAYOUTS.map((l) => [l.join('+') || '없음', l] as const))('찻자
 	it('찻자리 탁자는 늘 셋: 양옆은 앞, 가운데는 뒤로 엇갈린다 (빈 탁자 포함)', () => {
 		const all = [...stage.teaTables.map((t) => t.center), ...stage.spareTables].sort((a, b) => a.x - b.x);
 		expect(all).toHaveLength(3);
-		expect(all.map((c) => c.x)).toEqual([-1.5, 0, 1.5]);
+		expect(all.map((c) => c.x)).toEqual([-1.55, -0.3, 0.95]);
 		expect(all[0]!.z).toBe(all[2]!.z);
 		expect(all[1]!.z).toBeLessThan(all[0]!.z);
 	});

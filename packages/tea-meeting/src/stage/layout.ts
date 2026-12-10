@@ -55,6 +55,8 @@ export interface StageLayout {
 export const ROOM = { x0: -2.45, x1: 2.45, z0: -5.0, z1: 5.6 } as const;
 export const CHAIR_HEIGHT = 0.3;
 export const STOOL_HEIGHT = 0.46;
+/** 짜장면 카운터 안쪽 손님 의자: 높은 바 의자라 카운터 위로 상반신이 보인다 (시안) */
+export const BAR_STOOL_HEIGHT = 0.72;
 export const TABLE_HEIGHT = 0.5;
 
 const AISLE = { left: -1.75, right: 1.75, back: -2.5, front: 2.75 } as const;
@@ -64,13 +66,13 @@ export const MEETING_Z = [-1.15, -0.15, 0.85] as const;
  * 무리가 둘이면 양옆, 하나면 가운데에 앉는다
  */
 export const TEA_SPOTS = [
-	{ x: -1.5, z: -2.0 },
-	{ x: 0, z: -2.9 },
-	{ x: 1.5, z: -2.0 },
+	{ x: -1.55, z: -2.0 },
+	{ x: -0.3, z: -2.9 },
+	{ x: 0.95, z: -2.0 },
 ] as const;
 /** 가운데 탁자에 셋 이상 앉으면 뒤쪽 긴 탁자에 닿지 않게 조금 앞으로 당긴다 */
 const TEA_CENTER_CROWDED_Z = -2.75;
-const STOOL_Z = 3.7;
+const STOOL_Z = 3.62;
 /**
  * 짜장면 가게는 시안처럼 비스듬히 놓인다: 입구 쪽을 축으로 오른쪽 끝이 앞(카메라 쪽)으로 나온다.
  * 가게 안의 모든 것(카운터, 스툴, 그릇 자리)은 돌리기 전 좌표로 정하고 이 변환으로 옮긴다.
@@ -184,7 +186,8 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 				link(entry, onAisle('back', `${id}:aisle`, tx + dx * (seatR - 0.12), AISLE.back));
 			} else {
 				// 안쪽 자리: 옆자리 뒤로 돌아 들어온다. 가운데 탁자는 자기 쪽, 옆 탁자는 가운데 쪽으로
-				const side = tx === 0 ? (dx >= 0 ? 1 : -1) : -Math.sign(tx);
+				const mid = TEA_SPOTS[1].x;
+				const side = tx === mid ? (dx >= 0 ? 1 : -1) : -Math.sign(tx - mid);
 				const ax = tx + side * 1.02;
 				const around = add(`${id}:around`, ax, tz - 0.62);
 				link(stand, around);
@@ -206,7 +209,7 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 	const spareTables = TEA_SPOTS.filter((p) => !placed.some((q) => q.x === p.x)).map((p) => ({ x: p.x, z: p.z }));
 
 	// 짜장면 카운터: 스툴에 앉아 카메라 쪽을 본다 (가게와 함께 비스듬히)
-	const COUNTER = { x0: -0.95, x1: 2.45, z0: 4.1, z1: 4.5, height: 0.62 };
+	const COUNTER = { x0: -0.95, x1: 2.45, z0: 4.1, z1: 4.5, height: 0.54 };
 	const stools: string[] = [];
 	const bowlSpots: V2[] = [];
 	const addShop = (id: string, x: number, z: number) => {
@@ -224,7 +227,7 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 			seat: shopToWorld({ x, z: STOOL_Z }),
 			standNode: stand,
 			yaw: SHOP_YAW,
-			height: STOOL_HEIGHT,
+			height: BAR_STOOL_HEIGHT,
 		});
 		stools.push(id);
 		bowlSpots.push(shopToWorld({ x, z: COUNTER.z0 + 0.12 }));

@@ -888,19 +888,20 @@ function chair(seat: Seat): THREE.Group {
 
 function stool(seat: Seat): THREE.Group {
 	const g = new THREE.Group();
+	const H = seat.height;
 	const cushion = outlined(new THREE.CylinderGeometry(0.17, 0.17, 0.08, 20), toon('#c4413c'), 1.04);
-	cushion.position.y = STOOL_HEIGHT;
+	cushion.position.y = H;
 	const puff = mesh(new THREE.SphereGeometry(0.17, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), toon('#c4413c'), false);
 	puff.scale.y = 0.22;
-	puff.position.y = STOOL_HEIGHT + 0.04;
+	puff.position.y = H + 0.04;
 	const rim = mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 18), toon(WOOD_L));
-	rim.position.y = STOOL_HEIGHT - 0.055;
+	rim.position.y = H - 0.055;
 	g.add(cushion, puff, rim);
 	const legMat = toon(WOOD);
 	for (let i = 0; i < 4; i++) {
 		const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-		const leg = mesh(new THREE.CylinderGeometry(0.018, 0.022, STOOL_HEIGHT - 0.04, 6), legMat);
-		leg.position.set(Math.cos(a) * 0.12, (STOOL_HEIGHT - 0.04) / 2, Math.sin(a) * 0.12);
+		const leg = mesh(new THREE.CylinderGeometry(0.018, 0.022, H - 0.04, 6), legMat);
+		leg.position.set(Math.cos(a) * 0.12, (H - 0.04) / 2, Math.sin(a) * 0.12);
 		leg.rotation.set(Math.sin(a) * -0.1, 0, Math.cos(a) * 0.1);
 		g.add(leg);
 	}
@@ -943,8 +944,12 @@ function counter(stage: StageLayout): THREE.Group {
 	const top = outlined(new THREE.BoxGeometry(cw + 0.1, 0.075, cd + 0.16), toon('#ffffff', { map: counterTopTexture() }), 1.015);
 	top.position.set(cx, c.height + 0.025, cz - 0.03);
 	g.add(body, top);
-	// 카운터 앞 빈 스툴 둘 (시안)
-	for (const x of [0.2, 1.3]) g.add(stool({ id: 'front', kind: 'stool', seat: { x, z: c.z1 + 0.36 }, standNode: '', yaw: 0, height: STOOL_HEIGHT }));
+	// 카운터 앞 빈 스툴 둘 (시안): 카운터 왼쪽 가운데에 크게
+	for (const x of [-0.3, 0.85]) {
+		const st = stool({ id: 'front', kind: 'stool', seat: { x, z: c.z1 + 0.4 }, standNode: '', yaw: 0, height: STOOL_HEIGHT });
+		st.scale.setScalar(1.3);
+		g.add(st);
+	}
 	// 단무지 통, 수저통, 양념병
 	const jar = outlined(new THREE.CylinderGeometry(0.07, 0.07, 0.14, 14), toon('#ffd93b'), 1.08);
 	jar.position.set(c.x1 - 0.18, c.height + 0.12, cz);
@@ -980,11 +985,11 @@ const SHOP = {
 	/** 카운터 앞 (옆벽 아랫부분이 여기까지) */
 	counterFront: 4.5,
 	/** 처마 벽 아래·위 높이 */
-	eaveLow: 1.62,
-	eaveHigh: 1.98,
+	eaveLow: 1.74,
+	eaveHigh: 2.04,
 	/** 낮은 외쪽 지붕: 뒤쪽 높은 끝 */
 	ridgeZ: 2.98,
-	ridgeY: 2.24,
+	ridgeY: 2.28,
 	red: '#8a2c25',
 	redDark: '#5e1c18',
 } as const;
@@ -1119,7 +1124,7 @@ function shopFront(stage: StageLayout): THREE.Group {
 	cool.position.set(tx, SHOP.eaveLow - 0.15, SHOP.front - 0.5);
 	g.add(cool);
 
-	// 짜장면 간판: 형광등 아래 처마 끝에 매단다
+	// 짜장면 간판: 지붕 용마루 위에 세운다 (손님 머리와 이름표에 가리지 않게)
 	const signTex = canvasTexture(512, 200, (ctx, W, H) => {
 		ctx.fillStyle = '#fffaf0';
 		ctx.fillRect(0, 0, W, H);
@@ -1134,16 +1139,21 @@ function shopFront(stage: StageLayout): THREE.Group {
 		ctx.textBaseline = 'middle';
 		ctx.fillText('짜장면', W / 2, H / 2 + 6);
 	});
-	const sy = SHOP.eaveLow - 0.24;
-	const board = outlined(new THREE.BoxGeometry(0.72, 0.28, 0.03), toon('#ffffff'), 1.04);
-	board.position.set(tx, sy, SHOP.front + 0.02);
-	const face = mesh(new THREE.PlaneGeometry(0.7, 0.27), new THREE.MeshBasicMaterial({ map: signTex }), false);
-	face.position.set(tx, sy, SHOP.front + 0.04);
-	g.add(board, face);
+	const sign = new THREE.Group();
+	const SW = 1.1;
+	const SH = 0.42;
+	const board = outlined(new THREE.BoxGeometry(SW + 0.03, SH + 0.03, 0.04), toon('#ffffff'), 1.04);
+	const face = mesh(new THREE.PlaneGeometry(SW, SH), new THREE.MeshBasicMaterial({ map: signTex }), false);
+	face.position.z = 0.025;
+	sign.add(board, face);
+	// 내려다보는 카메라 쪽으로 살짝 젖혀 글씨가 잘 읽히게
+	sign.rotation.x = -0.35;
+	sign.position.set(-0.2, SHOP.ridgeY + 0.12 + SH / 2, SHOP.ridgeZ + 0.02);
+	g.add(sign);
 	for (const s of [-1, 1]) {
-		const wire = mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.12, 4), toon('#444'), false);
-		wire.position.set(tx + s * 0.28, SHOP.eaveLow - 0.06, SHOP.front + 0.02);
-		g.add(wire);
+		const leg = mesh(new THREE.BoxGeometry(0.04, 0.2, 0.04), toon(SHOP.redDark));
+		leg.position.set(-0.2 + s * (SW / 2 - 0.12), SHOP.ridgeY + 0.08, SHOP.ridgeZ);
+		g.add(leg);
 	}
 
 	// 지붕 (시안): 처마 벽 위에 얹은 낮은 외쪽 지붕. 넓적한 붉은 기와, 왼쪽 끝은 삼각 박공
