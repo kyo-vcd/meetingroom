@@ -66,6 +66,8 @@ export const TEA_ROW = [
 	{ x: 1.62, z: -3.75 },
 ] as const;
 const STOOL_Z = 3.7;
+/** 배달원이 다니는 카운터 앞 길 (빈 스툴 앞) */
+const STRIP_Z = 5.3;
 /** 찻자리 양옆 자리가 화면 쪽으로 돌아앉는 각도 */
 const TEA_SIDE_YAW = (32 * Math.PI) / 180;
 const STOOL_X = [-0.62, -0.07, 0.48, 1.03, 1.58, 2.13] as const;
@@ -191,7 +193,7 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 	// 짜장면 카운터: 스툴에 앉아 카메라 쪽(+z)을 본다. 배달원은 카운터 앞(+z 쪽)에서 내려놓는다
 	const stools: string[] = [];
 	const deliverySpots: string[] = [];
-	const strip0 = add('strip:start', -1.3, 4.95);
+	const strip0 = add('strip:start', -1.3, STRIP_Z);
 	link(ldoor, strip0);
 	aisles.strip.push(strip0);
 	STOOL_X.forEach((x, i) => {
@@ -208,7 +210,7 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 			height: STOOL_HEIGHT,
 		});
 		stools.push(id);
-		deliverySpots.push(onAisle('strip', `deliver:${i}`, x, 4.95));
+		deliverySpots.push(onAisle('strip', `deliver:${i}`, x, STRIP_Z));
 	});
 
 	// 통로마다 좌표 순서로 잇기

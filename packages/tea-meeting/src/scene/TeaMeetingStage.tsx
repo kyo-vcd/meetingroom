@@ -118,7 +118,9 @@ function StageScene({
 		const shopBack = room.getObjectByName(SHOP_BACK)!;
 		const shopRoof = room.getObjectByName(SHOP_ROOF)!;
 		const cafe = room.getObjectByName(CAFE_SET)!;
-		return { room, upper, shopBack, shopRoof, cafe, rigs, fx, dbg, cam: new CameraRig() };
+		// 카운터 뒤 스툴은 앉은 사람이 있을 때만 보인다 (시안처럼 빈 스툴은 카운터 앞에만)
+		const stools = world.stage.stools.map((id) => ({ id, obj: room.getObjectByName(`stool:${id}`)! }));
+		return { room, upper, shopBack, shopRoof, cafe, stools, rigs, fx, dbg, cam: new CameraRig() };
 	}, [world]);
 	const bubbles = useRef<BubbleLayer | null>(null);
 	const last = useRef<Hud | null>(null);
@@ -158,6 +160,7 @@ function StageScene({
 		parts.upper.visible = world.focus !== null || world.camera === 'cafe';
 		const cam = world.camera;
 		parts.cafe.visible = world.ui.cafe;
+		if (world.ui.cafe) for (const s of parts.stools) s.obj.visible = world.outcome.solos.some((id) => world.ch(id).seat?.id === s.id);
 		parts.shopBack.visible = cam === 'counter' || cam === 'cafe';
 		parts.shopRoof.visible = cam === 'overview' || cam === 'counter' || cam === 'cafe';
 		if (curtain.current) {

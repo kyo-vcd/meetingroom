@@ -821,6 +821,7 @@ function stool(seat: Seat): THREE.Group {
 	ring.position.y = 0.15;
 	g.add(ring);
 	g.position.set(seat.seat.x, 0, seat.seat.z);
+	g.name = `stool:${seat.id}`;
 	return g;
 }
 
@@ -851,13 +852,11 @@ function counter(stage: StageLayout): THREE.Group {
 	const side = toon('#8f3429');
 	const body = outlined(new THREE.BoxGeometry(cw, c.height, cd), [side, side, side, side, bodyMat, bodyMat] as unknown as THREE.Material, 1.015);
 	body.position.set(cx, c.height / 2, cz);
-	const top = outlined(new THREE.BoxGeometry(cw + 0.1, 0.06, cd + 0.16), toon('#b06a3a'), 1.015);
+	const top = outlined(new THREE.BoxGeometry(cw + 0.1, 0.06, cd + 0.16), toon('#7c3e29'), 1.015);
 	top.position.set(cx, c.height + 0.02, cz - 0.03);
 	g.add(body, top);
-	// 카운터 위 형광등 빛
-	const glow = new THREE.PointLight('#e2f0ff', 2.0, 3.6, 1.5);
-	glow.position.set(cx, 1.6, c.z0 - 0.4);
-	g.add(glow);
+	// 카운터 앞 빈 스툴 둘 (시안)
+	for (const x of [0.48, 1.58]) g.add(stool({ id: 'front', kind: 'stool', seat: { x, z: c.z1 + 0.38 }, standNode: '', yaw: 0, height: STOOL_HEIGHT }));
 	// 단무지 통, 수저통, 양념병
 	const jar = outlined(new THREE.CylinderGeometry(0.07, 0.07, 0.14, 14), toon('#ffd93b'), 1.08);
 	jar.position.set(c.x1 - 0.18, c.height + 0.12, cz);
@@ -883,71 +882,112 @@ function counter(stage: StageLayout): THREE.Group {
 	return g;
 }
 
-/** 손님 뒤로 걸린 붉은 기와 차양, 형광등, 간판. 늘 보인다 */
+/** 가게 틀 (시안): 짙은 붉은 옆벽과 앞 처마 벽, 형광등과 간판, 붉은 기와 지붕 */
+const SHOP = {
+	/** 왼쪽 옆벽 x */
+	x0: -0.98,
+	/** 뒤(유리창) z, 처마 벽 z */
+	back: 2.9,
+	front: 3.3,
+	/** 카운터 앞 (옆벽 아랫부분이 여기까지) */
+	counterFront: 4.5,
+	/** 처마 벽 아래·위 높이 */
+	eaveLow: 2.02,
+	eaveHigh: 2.32,
+	ridgeZ: 2.75,
+	ridgeY: 2.62,
+	red: '#8a2c25',
+	redDark: '#5e1c18',
+} as const;
+
+function tileTexture(): THREE.Texture {
+	return cached('roofTiles', () =>
+		canvasTexture(512, 256, (ctx, W, H) => {
+			ctx.fillStyle = '#7a2420';
+			ctx.fillRect(0, 0, W, H);
+			const rows = 6;
+			const cols = 12;
+			for (let r = 0; r < rows; r++) {
+				for (let k = 0; k <= cols; k++) {
+					const x = (k + (r % 2) * 0.5) * (W / cols);
+					const y = (r + 1) * (H / rows);
+					const grd = ctx.createLinearGradient(0, y - H / rows, 0, y);
+					grd.addColorStop(0, '#a3352d');
+					grd.addColorStop(1, '#c4544a');
+					ctx.fillStyle = grd;
+					ctx.beginPath();
+					ctx.moveTo(x - W / cols / 2 + 2, y - H / rows);
+					ctx.lineTo(x - W / cols / 2 + 2, y - 7);
+					ctx.quadraticCurveTo(x, y + 4, x + W / cols / 2 - 2, y - 7);
+					ctx.lineTo(x + W / cols / 2 - 2, y - H / rows);
+					ctx.fill();
+				}
+			}
+		}),
+	);
+}
+
+function plankTex(color: string, dark: string, n: number): THREE.Texture {
+	return cached(`planks:${color}:${n}`, () =>
+		canvasTexture(256, 256, (ctx, W, H) => {
+			ctx.fillStyle = dark;
+			ctx.fillRect(0, 0, W, H);
+			const c = new THREE.Color(color);
+			for (let i = 0; i < n; i++) {
+				const k = 0.9 + ((i * 7) % 5) * 0.035;
+				ctx.fillStyle = `rgb(${c.r * 255 * k},${c.g * 255 * k},${c.b * 255 * k})`;
+				ctx.fillRect((i * W) / n + 2, 0, W / n - 4, H);
+			}
+		}),
+	);
+}
+
+/** 늘 보이는 가게 틀: 옆벽, 처마 벽, 형광등, 간판, 지붕 */
 function shopFront(stage: StageLayout): THREE.Group {
 	const g = new THREE.Group();
 	g.name = SHOP_ROOF;
-	const c = stage.counter;
-	const xa = c.x0 - 0.1;
-	const xb = stage.room.x1;
-	const cx = (xa + xb) / 2;
+	const xb = stage.room.x1 + 0.05;
+	const xa = SHOP.x0;
 	const len = xb - xa;
-	const eaveZ = 3.45;
-	const eaveY = 1.98;
-	const ridgeZ = 2.9;
-	const ridgeY = 2.3;
+	const cx = (xa + xb) / 2;
+	const wallTex = plankTex(SHOP.red, SHOP.redDark, 10);
 
-	// 기둥
-	for (const x of [xa + 0.05, xb - 0.06]) {
-		const post = outlined(new THREE.BoxGeometry(0.1, eaveY, 0.1), toon('#7a2e24'), 1.04);
-		post.position.set(x, eaveY / 2, eaveZ);
-		g.add(post);
-	}
-	// 기와 지붕
-	const tileTex = canvasTexture(512, 256, (ctx, W, H) => {
-		ctx.fillStyle = '#8f2f27';
-		ctx.fillRect(0, 0, W, H);
-		const rows = 5;
-		const cols = 12;
-		for (let r = 0; r < rows; r++) {
-			for (let k = 0; k < cols; k++) {
-				const x = (k + (r % 2) * 0.5) * (W / cols);
-				const y = (r + 1) * (H / rows);
-				const grd = ctx.createLinearGradient(0, y - H / rows, 0, y);
-				grd.addColorStop(0, '#b94438');
-				grd.addColorStop(1, '#d9604d');
-				ctx.fillStyle = grd;
-				ctx.beginPath();
-				ctx.moveTo(x - W / cols / 2 + 2, y - H / rows);
-				ctx.lineTo(x - W / cols / 2 + 2, y - 8);
-				ctx.quadraticCurveTo(x, y + 6, x + W / cols / 2 - 2, y - 8);
-				ctx.lineTo(x + W / cols / 2 - 2, y - H / rows);
-				ctx.fill();
-			}
-		}
-	});
-	tileTex.wrapS = THREE.RepeatWrapping;
-	tileTex.repeat.set(len / 1.6, 1);
-	const slope = Math.hypot(eaveZ - ridgeZ, ridgeY - eaveY);
-	const roof = outlined(new THREE.BoxGeometry(len + 0.2, 0.05, slope + 0.1), toon('#ffffff', { map: tileTex }), 1.01);
-	roof.position.set(cx, (eaveY + ridgeY) / 2 + 0.04, (eaveZ + ridgeZ) / 2);
-	roof.rotation.x = Math.atan2(ridgeY - eaveY, eaveZ - ridgeZ);
-	const ridge = mesh(new THREE.CylinderGeometry(0.05, 0.05, len + 0.25, 10), toon('#7a2620'));
-	ridge.rotation.z = Math.PI / 2;
-	ridge.position.set(cx, ridgeY + 0.06, ridgeZ);
-	const fascia = mesh(new THREE.BoxGeometry(len + 0.15, 0.12, 0.05), toon('#6b2a22'));
-	fascia.position.set(cx, eaveY - 0.02, eaveZ + 0.02);
-	g.add(roof, ridge, fascia);
+	// 왼쪽 옆벽: 아래는 카운터 높이까지 막고, 위는 처마까지 기둥과 판
+	const sideLen = SHOP.front - SHOP.back;
+	const lowLen = SHOP.counterFront - SHOP.back;
+	const lower = outlined(new THREE.BoxGeometry(0.1, 0.95, lowLen), toon('#ffffff', { map: wallTex }), 1.02);
+	lower.position.set(xa, 0.475, (SHOP.counterFront + SHOP.back) / 2);
+	const post = outlined(new THREE.BoxGeometry(0.12, SHOP.eaveHigh, 0.12), toon(SHOP.redDark), 1.04);
+	post.position.set(xa, SHOP.eaveHigh / 2, SHOP.front);
+	const backPost = outlined(new THREE.BoxGeometry(0.12, SHOP.eaveHigh, 0.12), toon(SHOP.redDark), 1.04);
+	backPost.position.set(xa, SHOP.eaveHigh / 2, SHOP.back);
+	const upper = outlined(new THREE.BoxGeometry(0.08, SHOP.eaveHigh - 1.55, sideLen), toon('#ffffff', { map: wallTex }), 1.02);
+	upper.position.set(xa, (SHOP.eaveHigh + 1.55) / 2, (SHOP.front + SHOP.back) / 2);
+	g.add(lower, post, backPost, upper);
 
-	// 형광등
-	const tubeHolder = mesh(new THREE.BoxGeometry(1.1, 0.04, 0.06), toon('#d6dbe2'), false);
-	tubeHolder.position.set(cx, eaveY - 0.1, eaveZ + 0.04);
-	const tube = mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.02, 10), flat('#f4fbff'), false);
+	// 처마 벽 (형광등과 간판이 붙는 붉은 띠)
+	const eaveH = SHOP.eaveHigh - SHOP.eaveLow;
+	const band = outlined(new THREE.BoxGeometry(len, eaveH, 0.1), toon('#ffffff', { map: plankTex('#9a3229', SHOP.redDark, 24) }), 1.02);
+	band.position.set(cx, SHOP.eaveLow + eaveH / 2, SHOP.front);
+	const trim = mesh(new THREE.BoxGeometry(len + 0.04, 0.04, 0.14), toon(SHOP.redDark));
+	trim.position.set(cx, SHOP.eaveLow - 0.01, SHOP.front);
+	g.add(band, trim);
+
+	// 형광등: 처마 벽 앞에 길게, 차가운 빛
+	const tx = cx - 0.15;
+	const holder = mesh(new THREE.BoxGeometry(1.5, 0.05, 0.07), toon('#cfd6de'), false);
+	holder.position.set(tx, SHOP.eaveLow + 0.12, SHOP.front + 0.09);
+	const tube = mesh(new THREE.CylinderGeometry(0.026, 0.026, 1.42, 10), flat('#f2f9ff'), false);
 	tube.rotation.z = Math.PI / 2;
-	tube.position.set(cx, eaveY - 0.14, eaveZ + 0.06);
-	g.add(tubeHolder, tube);
+	tube.position.set(tx, SHOP.eaveLow + 0.08, SHOP.front + 0.12);
+	const halo = mesh(new THREE.PlaneGeometry(1.7, 0.22), new THREE.MeshBasicMaterial({ color: '#dff0ff', transparent: true, opacity: 0.35, depthWrite: false }), false);
+	halo.position.set(tx, SHOP.eaveLow + 0.08, SHOP.front + 0.1);
+	g.add(holder, tube, halo);
+	const cool = new THREE.PointLight('#d6e8ff', 2.4, 3.2, 1.4);
+	cool.position.set(tx, SHOP.eaveLow - 0.15, SHOP.front - 0.5);
+	g.add(cool);
 
-	// 짜장면 간판
+	// 짜장면 간판: 형광등 아래 처마 끝에 매단다
 	const signTex = canvasTexture(512, 200, (ctx, W, H) => {
 		ctx.fillStyle = '#fffaf0';
 		ctx.fillRect(0, 0, W, H);
@@ -962,48 +1002,123 @@ function shopFront(stage: StageLayout): THREE.Group {
 		ctx.textBaseline = 'middle';
 		ctx.fillText('짜장면', W / 2, H / 2 + 6);
 	});
-	const board = outlined(new THREE.BoxGeometry(0.74, 0.29, 0.03), toon('#ffffff'), 1.04);
-	board.position.set(cx, eaveY - 0.36, eaveZ + 0.02);
-	const face = mesh(new THREE.PlaneGeometry(0.72, 0.28), new THREE.MeshBasicMaterial({ map: signTex }), false);
-	face.position.set(cx, eaveY - 0.36, eaveZ + 0.04);
+	const sy = SHOP.eaveLow - 0.24;
+	const board = outlined(new THREE.BoxGeometry(0.72, 0.28, 0.03), toon('#ffffff'), 1.04);
+	board.position.set(tx, sy, SHOP.front + 0.02);
+	const face = mesh(new THREE.PlaneGeometry(0.7, 0.27), new THREE.MeshBasicMaterial({ map: signTex }), false);
+	face.position.set(tx, sy, SHOP.front + 0.04);
 	g.add(board, face);
 	for (const s of [-1, 1]) {
-		const wire = mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.2, 4), toon('#444'), false);
-		wire.position.set(cx + s * 0.3, eaveY - 0.13, eaveZ + 0.02);
+		const wire = mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.12, 4), toon('#444'), false);
+		wire.position.set(tx + s * 0.28, SHOP.eaveLow - 0.06, SHOP.front + 0.02);
 		g.add(wire);
 	}
+
+	// 지붕: 앞쪽 경사 + 왼쪽 끝 삼각 경사 (팔작 느낌), 용마루
+	const tiles = toon('#ffffff', { map: tileTexture() });
+	const tileTexR = tileTexture();
+	tileTexR.wrapS = tileTexR.wrapT = THREE.RepeatWrapping;
+	tileTexR.repeat.set(len / 1.4, 1);
+	const over = 0.18;
+	const fz = SHOP.front + over;
+	const fy = SHOP.eaveHigh - 0.04;
+	const bz = SHOP.back - 0.35;
+	const shape = new THREE.BufferGeometry();
+	// 앞 경사 (사다리꼴): 처마 선 xa-over..xb, 용마루 선 xa+0.5..xb
+	const rx0 = xa + 0.55;
+	const P = [
+		[xa - over, fy, fz],
+		[xb, fy, fz],
+		[xb, SHOP.ridgeY, SHOP.ridgeZ],
+		[rx0, SHOP.ridgeY, SHOP.ridgeZ],
+		// 뒤 경사
+		[rx0, SHOP.ridgeY, SHOP.ridgeZ],
+		[xb, SHOP.ridgeY, SHOP.ridgeZ],
+		[xb, fy, bz],
+		[xa - over, fy, bz],
+		// 왼쪽 끝 삼각
+		[xa - over, fy, bz],
+		[xa - over, fy, fz],
+		[rx0, SHOP.ridgeY, SHOP.ridgeZ],
+	];
+	const pos = new Float32Array(P.flat());
+	const uv = new Float32Array([0, 0, len / 1.4, 0, len / 1.4, 1, 0.4, 1, 0.4, 1, len / 1.4, 1, len / 1.4, 0, 0, 0, 0, 0, 1, 0, 0.5, 1]);
+	shape.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+	shape.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+	shape.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10]);
+	shape.computeVertexNormals();
+	const roofMat = tiles.clone();
+	(roofMat as THREE.MeshToonMaterial).map = tileTexR;
+	(roofMat as THREE.MeshToonMaterial).side = THREE.DoubleSide;
+	const roof = new THREE.Mesh(shape, roofMat);
+	roof.castShadow = true;
+	roof.receiveShadow = true;
+	g.add(roof);
+	const ridge = mesh(new THREE.CylinderGeometry(0.055, 0.055, xb - rx0 + 0.1, 10), toon(SHOP.redDark));
+	ridge.rotation.z = Math.PI / 2;
+	ridge.position.set((rx0 + xb) / 2, SHOP.ridgeY + 0.04, SHOP.ridgeZ);
+	const hip = new THREE.Vector3(rx0 - (xa - over), SHOP.ridgeY - fy, SHOP.ridgeZ - fz);
+	const hipBar = mesh(new THREE.CylinderGeometry(0.04, 0.04, hip.length(), 8), toon(SHOP.redDark));
+	hipBar.position.set((rx0 + xa - over) / 2, (SHOP.ridgeY + fy) / 2 + 0.03, (SHOP.ridgeZ + fz) / 2);
+	hipBar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), hip.clone().normalize());
+	const eave = mesh(new THREE.BoxGeometry(len + over + 0.04, 0.06, 0.08), toon(SHOP.redDark));
+	eave.position.set(cx - over / 2, fy - 0.02, fz);
+	g.add(ridge, hipBar, eave);
 	return g;
 }
 
-/** 손님 뒤 주방 벽. 위에서 내려다볼 때는 방을 가리므로 카운터를 잡을 때만 켠다 */
+/** 손님 뒤 유리창과 그 너머 푸르스름한 주방. 위에서 내려다볼 때는 방을 가리므로 가게를 잡을 때만 켠다 */
 function shopBack(stage: StageLayout): THREE.Group {
 	const g = new THREE.Group();
 	g.name = SHOP_BACK;
 	g.visible = false;
-	const c = stage.counter;
-	const xa = c.x0 - 0.1;
+	const xa = SHOP.x0;
 	const xb = stage.room.x1;
 	const cx = (xa + xb) / 2;
 	const len = xb - xa;
-	const z = 2.88;
-	const top = 2.2;
+	const z = SHOP.back;
+	const top = SHOP.eaveHigh;
 	const h = 1.6;
-	const y0 = top - h;
+	const y0 = 0.55;
 	const tex = imageTexture(KITCHEN_URL);
-	// 그림은 3:1이니 가운데를 잘라 쓴다
 	const frac = len / h / 3;
 	tex.repeat.set(Math.min(1, frac), 1);
 	tex.offset.set((1 - Math.min(1, frac)) / 2, 0);
-	const wall = mesh(new THREE.PlaneGeometry(len, h), new THREE.MeshBasicMaterial({ map: tex, color: '#e9ddd0' }), false);
-	wall.position.set(cx, y0 + h / 2, z);
-	const base = mesh(new THREE.BoxGeometry(len, y0, 0.08), toon('#8a8f96'), false);
-	base.position.set(cx, y0 / 2, z - 0.02);
-	g.add(wall, base);
-	for (const x of [xa, xb]) {
-		const side = mesh(new THREE.BoxGeometry(0.06, top, 0.6), toon('#7a2e24'), false);
-		side.position.set(x, top / 2, z + 0.3);
-		g.add(side);
+	// 주방 그림: 형광등 아래 차갑고 조금 어둡게
+	const wall = mesh(new THREE.PlaneGeometry(len, h), new THREE.MeshBasicMaterial({ map: tex, color: '#aebfd2' }), false);
+	wall.position.set(cx, y0 + h / 2, z - 0.12);
+	const base = mesh(new THREE.BoxGeometry(len, y0, 0.08), toon('#ffffff', { map: plankTex(SHOP.red, SHOP.redDark, 16) }), false);
+	base.position.set(cx, y0 / 2, z);
+	const lintel = mesh(new THREE.BoxGeometry(len, top - (y0 + h) + 0.02, 0.08), toon(SHOP.red), false);
+	lintel.position.set(cx, (top + y0 + h) / 2, z);
+	g.add(wall, base, lintel);
+	// 유리창: 옅은 푸른 유리와 비스듬한 빛줄기, 붉은 창살
+	const glassTex = canvasTexture(256, 128, (ctx, W, H) => {
+		ctx.clearRect(0, 0, W, H);
+		ctx.fillStyle = 'rgba(200,225,255,0.16)';
+		ctx.fillRect(0, 0, W, H);
+		ctx.fillStyle = 'rgba(255,255,255,0.28)';
+		for (const x0 of [30, 60, 160]) {
+			ctx.beginPath();
+			ctx.moveTo(x0, 0);
+			ctx.lineTo(x0 + 22, 0);
+			ctx.lineTo(x0 - 18, H);
+			ctx.lineTo(x0 - 40, H);
+			ctx.fill();
+		}
+	});
+	const glass = mesh(new THREE.PlaneGeometry(len, h), new THREE.MeshBasicMaterial({ map: glassTex, transparent: true, depthWrite: false }), false);
+	glass.position.set(cx, y0 + h / 2, z + 0.02);
+	g.add(glass);
+	const frameMat = toon(SHOP.redDark);
+	for (let i = 0; i <= 3; i++) {
+		const bar = mesh(new THREE.BoxGeometry(0.05, h, 0.05), frameMat);
+		bar.position.set(xa + (len * i) / 3, y0 + h / 2, z + 0.03);
+		g.add(bar);
 	}
+	const sill = mesh(new THREE.BoxGeometry(len, 0.05, 0.12), frameMat);
+	sill.position.set(cx, y0, z + 0.04);
+	g.add(sill);
 	return g;
 }
 
