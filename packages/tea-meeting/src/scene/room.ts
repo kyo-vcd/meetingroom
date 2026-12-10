@@ -1244,7 +1244,6 @@ function shopGround(stage: StageLayout): THREE.Group {
 
 /**
  * 가게 왼쪽 입구 (시안): 나무 문틀과 양옆으로 밀어 연 격자문, 문 너머 바깥 햇빛.
- * 배달원이 이 문간에 서서 인사한다.
  */
 function shopEntrance(stage: StageLayout): THREE.Group {
 	const g = new THREE.Group();

@@ -39,7 +39,7 @@ export class Simulation {
 	}
 }
 
-export { World, PHASES, DELIVERY_ID, type Phase, type Shot, type Arrow, type Burst } from './world';
+export { World, PHASES, type Phase, type Shot, type Arrow, type Burst } from './world';
 export { Character, HEAD_HEIGHT, HIP_HEIGHT } from './character';
 export { Checker, type Violation, type Rule } from './checks';
 export { stoolsFor } from './phases';

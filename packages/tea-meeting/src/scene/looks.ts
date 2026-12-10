@@ -24,7 +24,6 @@ export const LOOKS: Record<string, Look> = {
 	jia: { hair: '#1f1a22', top: ELEMENT_COLOR.금, bottom: '#3a3a4a', style: 'bob', band: '#2e3b5e', lashes: true },
 	harin: { hair: '#a8754f', top: ELEMENT_COLOR.목, bottom: '#6b5a8a', style: 'wavy', lashes: true },
 	sua: { hair: '#5a3a2a', top: '#ffc6d9', bottom: '#7a6a8a', style: 'pony', lashes: true },
-	delivery: { hair: '#2b2430', top: '#3f6fb5', bottom: '#2e3b5e', style: 'cap' },
 };
 
 export function lookFor(key: string): Look {

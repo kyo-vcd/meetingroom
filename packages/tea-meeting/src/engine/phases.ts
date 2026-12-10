@@ -2,7 +2,7 @@ import { TABLE_HEIGHT } from '../stage/layout';
 import { avoidGazeChance, gazeHold, reactionDelay, reactionScale } from '../motion/personality';
 import type { Character } from './character';
 import { rankFor } from '../script';
-import { DELIVERY_ID, join, sleep, until, type Co, type Task, type World } from './world';
+import { join, sleep, until, type Co, type Task, type World } from './world';
 
 /** 여섯 단계를 차례로 진행한다. 매칭은 사주 점수로 정해져 있고, 연출은 그것을 보여 준다 */
 export function* runMeeting(w: World): Co {
@@ -278,6 +278,9 @@ function* move(w: World): Co {
 		const ch = w.ch(id);
 		ch.sitAt(w.stage.seats.get(stools[i]!)!);
 		ch.setMood('sad');
+		// 짜장면은 밝아질 때 카운터에 바로 놓여 있다
+		const b = w.stage.bowlSpots[w.stage.stools.indexOf(stools[i]!)]!;
+		w.props.bowls.push({ x: b.x, z: b.z, stool: stools[i]!, t: shown + 0.3 + i * 0.15 });
 	});
 	w.ui.cafe = true;
 	w.camera = 'cafe';
@@ -297,52 +300,6 @@ export function stoolsFor(n: number): number[] {
 	return [0, 1, 2, 3, 4, 5].slice(0, n);
 }
 
-function* delivery(w: World, stools: string[]): Co {
-	const npc = w.ch(DELIVERY_ID);
-	yield* sleep(w, 1.6);
-	npc.visible = true;
-	npc.carry = 'box';
-	npc.setMood('happy');
-	npc.walkTo(w.stage.doorNode);
-	yield* until(() => npc.idle);
-	if (stools.length === 0) {
-		npc.walkTo(w.stage.deliverySpots[1]!);
-		yield* until(() => npc.idle);
-		npc.turnTo(Math.PI);
-		yield* until(() => npc.idle);
-		npc.play('lookAround');
-		npc.say('어… 아무도 안 시켰나?', 2.2);
-		yield* sleep(w, 1.8);
-		npc.play('scratchHead');
-		npc.express('blank', 1.6);
-		yield* sleep(w, 1.4);
-	} else {
-		const order = [...stools].sort((a, b) => w.stage.seats.get(a)!.seat.x - w.stage.seats.get(b)!.seat.x);
-		for (const stool of order) {
-			const i = w.stage.stools.indexOf(stool);
-			npc.walkTo(w.stage.deliverySpots[i]!);
-			npc.turnTo(Math.PI);
-			yield* until(() => npc.idle);
-			npc.play('putDown');
-			yield* sleep(w, 0.45);
-			const b = w.stage.bowlSpots[i]!;
-			w.props.bowls.push({ x: b.x, z: b.z, stool, t: w.time });
-			w.log('bowl', { stool });
-			yield* sleep(w, 0.5);
-		}
-		npc.say('짜장면 왔습니다~', 1.8);
-		npc.play('bow');
-		yield* sleep(w, 1.2);
-	}
-	// 시안처럼 문 안쪽에 서서 웃으며 지켜본다
-	npc.walkTo(w.stage.doorInsideNode);
-	yield* until(() => npc.idle);
-	npc.turnTo(Math.PI / 4);
-	yield* until(() => npc.idle);
-	npc.setMood('happy');
-	npc.play('wave');
-}
-
 // ---------- 7. 엔딩 ----------
 
 function* ending(w: World): Co {
@@ -350,8 +307,6 @@ function* ending(w: World): Co {
 	const dur = 25;
 	const end = w.time + dur;
 	const tasks: Task[] = [];
-	const stools = w.outcome.solos.map((id) => w.ch(id).seat!.id);
-	tasks.push(w.spawn(delivery(w, stools)));
 	for (const g of w.outcome.groups) for (const id of [g.host, ...g.guests]) tasks.push(w.spawn(teaLoop(w, w.ch(id), end)));
 	for (const id of w.outcome.solos) tasks.push(w.spawn(noodleLoop(w, w.ch(id), end)));
 	tasks.push(w.spawn(endingCamera(w, end)));
@@ -359,7 +314,7 @@ function* ending(w: World): Co {
 }
 
 /**
- * 시안 구도(전체)로 시작해 배달원이 들어오는 걸 보여 주고,
+ * 시안 구도(전체)로 시작해,
  * 세로 화면이라 한 번에 한 탁자, 솔로는 둘씩 잡아 돌아가며 보여 준 뒤 다시 전체로 빠진다.
  */
 function* endingCamera(w: World, end: number): Co {
@@ -367,7 +322,6 @@ function* endingCamera(w: World, end: number): Co {
 	w.focus = null;
 	const order: { shot: 'tea' | 'counter'; ids: string[] }[] = w.outcome.groups.map((g) => ({ shot: 'tea' as const, ids: [g.host, ...g.guests] }));
 	const solos = [...w.outcome.solos].sort((a, b) => w.ch(a).pos.x - w.ch(b).pos.x);
-	// 솔로는 짜장면이 놓인 뒤에 잡는다
 	for (let i = 0; i < solos.length; i += 2) order.push({ shot: 'counter', ids: solos.slice(i, i + 2) });
 	const opening = 5.5;
 	const finale = 4;
@@ -422,14 +376,7 @@ function* teaLoop(w: World, ch: Character, end: number): Co {
 
 function* noodleLoop(w: World, ch: Character, end: number): Co {
 	const front = () => ({ kind: 'point' as const, x: ch.pos.x, y: 0.62, z: ch.pos.z + 0.45 });
-	const door = w.stage.nodes.get(w.stage.doorNode)!.p;
-	// 짜장면이 올 때까지: 한숨 쉬고 문 쪽을 힐끔거린다
 	yield* sleep(w, ch.rng.range(0.1, 0.8));
-	while (w.time < end - 2 && !w.props.bowls.some((b) => b.stool === ch.seat?.id)) {
-		if (ch.rng.chance(0.45)) ch.play('sigh');
-		ch.look({ kind: 'point', x: door.x, y: 1.0, z: door.z }, 1.4);
-		yield* sleep(w, ch.rng.range(1.2, 2.0));
-	}
 	yield* sleep(w, 0.4);
 	while (w.time < end - 2) {
 		const roll = ch.rng.next();

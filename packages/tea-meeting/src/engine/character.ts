@@ -91,7 +91,7 @@ export class Character {
 	emote: { kind: EmoteKind; t: number; dur: number } | null = null;
 	bubble: { text: string; t: number; dur: number } | null = null;
 	held: HeldProp = null;
-	/** 몸짓과 상관없이 계속 드는 소품 (배달원의 철가방) */
+	/** 몸짓과 상관없이 계속 드는 소품  */
 	carry: HeldProp = null;
 
 	// 시선

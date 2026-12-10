@@ -41,11 +41,9 @@ export interface WorldEvent {
 	[key: string]: unknown;
 }
 
-export const DELIVERY_ID = 'delivery';
 /** 두 사람이 걷기 시작하는 최소 간격 (초) */
 export const MIN_WALK_START_GAP = 0.18;
 
-const DELIVERY_PERSONALITY: Personality = { boldness: 0.8, shyness: 0.1, expressiveness: 0.7, restlessness: 0.3 };
 
 export class World implements CharacterWorld {
 	readonly script: MeetingScript;
@@ -98,8 +96,6 @@ export class World implements CharacterWorld {
 			const ch = new Character({ id: p.id, name: p.name, look: p.look, personality: p.personality, rng: this.rng.fork(i) });
 			this.chars.set(p.id, ch);
 		});
-		const npc = new Character({ id: DELIVERY_ID, name: '배달원', look: 'delivery', personality: DELIVERY_PERSONALITY, rng: this.rng.fork(99), npc: true });
-		this.chars.set(DELIVERY_ID, npc);
 		for (const ch of this.chars.values()) {
 			ch.placeAt(this.stage.outsideNode, this.stage, Math.PI / 2);
 			ch.visible = false;

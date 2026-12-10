@@ -43,16 +43,12 @@ export interface StageLayout {
 	spareTables: V2[];
 	stools: string[];
 	counter: { x0: number; x1: number; z0: number; z1: number; height: number };
-	/** 배달원이 짜장면을 내려놓는 자리 (스툴마다 하나) */
-	deliverySpots: string[];
 	/** 짜장면 그릇이 놓이는 카운터 위 자리 (스툴마다 하나) */
 	bowlSpots: V2[];
 	/** 짜장면 가게가 돌아간 각 (시안처럼 비스듬히). 가게 안 좌표는 shopToWorld로 옮긴다 */
 	shopYaw: number;
 	outsideNode: string;
 	doorNode: string;
-	/** 문 바로 안쪽 (배달원이 마지막에 서 있는 곳) */
-	doorInsideNode: string;
 	window: V2;
 }
 
@@ -75,11 +71,9 @@ export const TEA_SPOTS = [
 /** 가운데 탁자에 셋 이상 앉으면 창가 벽에 닿지 않게 앞으로 당긴다 */
 const TEA_CENTER_CROWDED_Z = -3.55;
 const STOOL_Z = 3.7;
-/** 배달원이 다니는 카운터 앞 길 (빈 스툴 앞) */
-const STRIP_Z = 5.3;
 /**
  * 짜장면 가게는 시안처럼 비스듬히 놓인다: 입구 쪽을 축으로 오른쪽 끝이 앞(카메라 쪽)으로 나온다.
- * 가게 안의 모든 것(카운터, 스툴, 배달 길)은 돌리기 전 좌표로 정하고 이 변환으로 옮긴다.
+ * 가게 안의 모든 것(카운터, 스툴, 그릇 자리)은 돌리기 전 좌표로 정하고 이 변환으로 옮긴다.
  */
 export const SHOP_PIVOT: V2 = { x: -1.75, z: 4.55 };
 export const SHOP_YAW = -0.3;
@@ -211,21 +205,14 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 	});
 	const spareTables = TEA_SPOTS.filter((p) => !placed.some((q) => q.x === p.x)).map((p) => ({ x: p.x, z: p.z }));
 
-	// 짜장면 카운터: 스툴에 앉아 카메라 쪽을 본다 (가게와 함께 비스듬히). 배달원은 카운터 앞에서 내려놓는다
+	// 짜장면 카운터: 스툴에 앉아 카메라 쪽을 본다 (가게와 함께 비스듬히)
 	const COUNTER = { x0: -0.95, x1: 2.45, z0: 4.1, z1: 4.5, height: 0.62 };
 	const stools: string[] = [];
-	const deliverySpots: string[] = [];
 	const bowlSpots: V2[] = [];
 	const addShop = (id: string, x: number, z: number) => {
 		const p = shopToWorld({ x, z });
 		return add(id, p.x, p.z);
 	};
-	const strip0 = addShop('strip:start', -1.3, STRIP_Z);
-	// 가게 문간 (배달원이 마지막에 서는 곳)
-	const shopDoor = addShop('shop:door', AISLE.left, 4.3);
-	link(ldoor, shopDoor);
-	link(shopDoor, strip0);
-	let prevStrip = strip0;
 	STOOL_X.forEach((x, i) => {
 		const id = `stool:${i}`;
 		const stand = addShop(`${id}:stand`, x, STOOL_Z - 0.42);
@@ -240,10 +227,6 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 			height: STOOL_HEIGHT,
 		});
 		stools.push(id);
-		const spot = addShop(`deliver:${i}`, x, STRIP_Z);
-		link(prevStrip, spot);
-		prevStrip = spot;
-		deliverySpots.push(spot);
 		bowlSpots.push(shopToWorld({ x, z: COUNTER.z0 + 0.12 }));
 	});
 
@@ -266,12 +249,10 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 		spareTables,
 		stools,
 		counter: COUNTER,
-		deliverySpots,
 		bowlSpots,
 		shopYaw: SHOP_YAW,
 		outsideNode: outside,
 		doorNode: door,
-		doorInsideNode: shopDoor,
 		window: { x: 0, z: ROOM.z0 },
 	};
 }

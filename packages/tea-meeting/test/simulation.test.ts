@@ -29,10 +29,9 @@ describe.each(scenarios)('시나리오 %s', (key) => {
 			expect(w.ch(id).seated).toBe(true);
 		}
 		expect(w.props.bowls).toHaveLength(w.outcome.solos.length);
-		// 배달원은 시안처럼 문 안쪽에 남아 있다
-		const npc = w.ch('delivery');
-		expect(npc.visible).toBe(true);
-		expect(npc.node).toBe(w.stage.doorInsideNode);
+		// 배달원은 없다: 짜장면은 화면이 밝아질 때 카운터에 놓여 있다
+		expect(w.get('delivery')).toBeUndefined();
+		for (const b of w.props.bowls) expect(w.outcome.solos.some((id) => w.ch(id).seat?.id === b.stool)).toBe(true);
 		// 화면이 전환되고 찻자리와 가게가 보인다
 		expect(w.ui.cafe).toBe(true);
 		expect(w.ui.transition).toBe(null);
