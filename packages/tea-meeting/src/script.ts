@@ -37,8 +37,6 @@ export interface MeetingScript {
 	participants: Participant[];
 	/** scores[왼쪽 id][오른쪽 id] = 사주 궁합 0~100. 양방향이 같다 */
 	scores: Record<string, Record<string, number>>;
-	/** 이 점수보다 낮으면 매칭하지 않는다 (없으면 모두 매칭) */
-	minScore?: number;
 }
 
 /** 한 탁자에 앉는 무리: 왼쪽 한 명과 그에게 매칭된 오른쪽 사람들 */
@@ -75,7 +73,7 @@ export function resolveOutcome(script: MeetingScript): Outcome {
 				bestScore = s;
 			}
 		}
-		if (best && bestScore >= (script.minScore ?? -Infinity)) matchOf[r] = best;
+		if (best) matchOf[r] = best;
 	}
 	const groups: Group[] = [];
 	for (const l of left) {

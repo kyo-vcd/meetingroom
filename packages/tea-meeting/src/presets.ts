@@ -71,10 +71,10 @@ export const PRESET_SCORES: MeetingScript['scores'] = {
 	taeo: { jia: 95, harin: 49, sua: 75 },
 };
 
-export type ScenarioKey = 'spread' | 'pair' | 'all' | 'cut';
+export type ScenarioKey = 'spread' | 'pair' | 'all';
 
 /** 모든 경우의 연출을 확인하기 위한 점수 모음 */
-export const SCENARIOS: Record<ScenarioKey, { label: string; scores: MeetingScript['scores']; minScore?: number }> = {
+export const SCENARIOS: Record<ScenarioKey, { label: string; scores: MeetingScript['scores'] }> = {
 	spread: { label: '1:1 세 탁자', scores: PRESET_SCORES },
 	pair: {
 		label: '한 명에게 둘',
@@ -92,15 +92,6 @@ export const SCENARIOS: Record<ScenarioKey, { label: string; scores: MeetingScri
 			taeo: { jia: 95, harin: 78, sua: 88 },
 		},
 	},
-	cut: {
-		label: '60점 미만 탈락',
-		minScore: 60,
-		scores: {
-			doyun: { jia: 54, harin: 11, sua: 93 },
-			seojun: { jia: 38, harin: 55, sua: 42 },
-			taeo: { jia: 95, harin: 49, sua: 75 },
-		},
-	},
 };
 
 export function presetScript(scenario: ScenarioKey, seed: number): MeetingScript {
@@ -109,6 +100,5 @@ export function presetScript(scenario: ScenarioKey, seed: number): MeetingScript
 		seed,
 		participants: PRESET_PARTICIPANTS,
 		scores: sc.scores,
-		...(sc.minScore !== undefined ? { minScore: sc.minScore } : {}),
 	};
 }

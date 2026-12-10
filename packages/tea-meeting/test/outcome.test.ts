@@ -30,12 +30,6 @@ describe('resolveOutcome (사주 점수로 매칭)', () => {
 		expect(o.matchOf).toEqual({ jia: 'taeo', harin: 'taeo', sua: 'taeo' });
 	});
 
-	it('기준 점수보다 낮으면 매칭하지 않는다', () => {
-		const o = resolveOutcome(presetScript('cut', 1));
-		expect(o.groups.map((g) => g.host)).toEqual(['doyun', 'taeo']);
-		expect(o.solos).toEqual(['seojun', 'harin']);
-	});
-
 	it('점수가 같으면 참가 순서가 앞선 사람', () => {
 		const s = presetScript('spread', 1);
 		const o = resolveOutcome({ ...s, scores: { doyun: { jia: 80, harin: 80, sua: 80 }, seojun: { jia: 80, harin: 80, sua: 80 }, taeo: { jia: 80, harin: 80, sua: 80 } } });

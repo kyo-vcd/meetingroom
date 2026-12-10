@@ -170,16 +170,7 @@ function* reveal(w: World): Co {
 		const c = w.ch(from);
 		const to = w.outcome.matchOf[from];
 		yield* sleep(w, 0.45);
-		if (!to) {
-			// 누구와도 점수가 모자랐다
-			const top = rankFor(w.script, from)[0];
-			if (top) c.look({ kind: 'char', id: top }, 1.0);
-			c.play('sigh');
-			c.setMood('sad');
-			w.log('unmatched', { id: from });
-			yield* sleep(w, 1.6);
-			continue;
-		}
+		if (!to) continue;
 		const t = w.ch(to);
 		c.look({ kind: 'char', id: to }, 2.2);
 		c.play('throwHeart', { scale: reactionScale(c.personality) });
