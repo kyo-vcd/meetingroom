@@ -6,6 +6,7 @@ import type { Phase, WorldEvent } from '../engine/world';
 import type { MeetingScript } from '../script';
 import { CameraRig, SHOTS } from './camera';
 import { ChibiRig } from './chibi';
+import { hasSprite, SpriteRig } from './sprite2d';
 import { DebugLayer } from './debug';
 import { StageFx } from './effects';
 import { FONT } from './materials';
@@ -111,7 +112,7 @@ function StageScene({
 	const world = sim.world;
 	const parts = useMemo(() => {
 		const room = buildRoom(world.stage);
-		const rigs = [...world.chars.values()].map((ch) => new ChibiRig(ch));
+		const rigs = [...world.chars.values()].map((ch) => (hasSprite(ch.lookKey) ? new SpriteRig(ch) : new ChibiRig(ch)));
 		const fx = new StageFx(world);
 		const dbg = new DebugLayer(world);
 		const upper = room.getObjectByName(CLOSEUP_WALLS)!;
@@ -152,7 +153,7 @@ function StageScene({
 	useFrame((_, delta) => {
 		if (!paused) sim.advance(delta * speed);
 		const t = world.time;
-		for (const r of parts.rigs) r.update(t);
+		for (const r of parts.rigs) r.update(t, camera);
 		parts.fx.update(t);
 		parts.dbg.group.visible = debug;
 		if (debug) parts.dbg.update();
