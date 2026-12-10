@@ -31,6 +31,12 @@ export function flat(color: string): THREE.MeshBasicMaterial {
 export const INK = '#3a2a2e';
 export const OUTLINE = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
 
+/** 법선 방향으로 밀어낸 뒷면으로 외곽선을 그린다. 원점에서 먼 조각(머리카락 다발 등)에도 고르게 맞는다 */
+export const OUTLINE_SHELL = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+OUTLINE_SHELL.onBeforeCompile = (shader) => {
+	shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\ttransformed += normal * 0.0055;');
+};
+
 /** 뒷면을 조금 키워 외곽선을 그린다 (인버티드 헐) */
 export function outlined(geo: THREE.BufferGeometry, mat: THREE.Material, s = 1.06): THREE.Group {
 	const g = new THREE.Group();

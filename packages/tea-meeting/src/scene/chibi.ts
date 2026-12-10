@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Character } from '../engine/character';
 import { HEAD_HEIGHT, HIP_HEIGHT } from '../engine/character';
 import type { HeldProp } from '../engine/vocab';
 import { clamp } from '../motion/math';
 import { lookFor, type Look } from './looks';
 import { seatCheat } from './room';
-import { flat, hash01, INK, mesh, outlined, toon } from './materials';
+import { flat, hash01, INK, mesh, outlined, OUTLINE_SHELL, toon } from './materials';
 import { computeFace, computePose, type EyeShape, type MouthShape } from './pose';
 
 /** 머리 반지름과 찌그러뜨림 (가로로 살짝 넓다) */
@@ -34,6 +35,22 @@ function stick(obj: THREE.Object3D, u: number, v: number, lift = 0.002, spin = 0
 	obj.quaternion.setFromUnitVectors(Z, n);
 	if (spin) obj.rotateZ(spin);
 }
+
+/**
+ * Blender로 만든 모델이 있는 외형. 관절 이름과 위치가 이 파일의 리그와 같다
+ * (root → body → pelvis → head, arm0/arm1, leg0/leg1). 얼굴은 여기서 그린다.
+ */
+const MODEL_URLS: Record<string, string> = {
+	sua: new URL('../assets/characters/sua.glb', import.meta.url).href,
+};
+const modelCache = new Map<string, Promise<THREE.Object3D>>();
+function loadModel(key: string): Promise<THREE.Object3D> | null {
+	const url = MODEL_URLS[key];
+	if (!url) return null;
+	if (!modelCache.has(key)) modelCache.set(key, new GLTFLoader().loadAsync(url).then((g) => g.scene));
+	return modelCache.get(key)!;
+}
+const JOINTS = new Set(['root', 'body', 'pelvis', 'head', 'arm0', 'arm1', 'leg0', 'leg1', 'hand']);
 
 const INK_MAT = new THREE.MeshBasicMaterial({ color: '#2b1f24' });
 const WHITE = new THREE.MeshBasicMaterial({ color: '#ffffff' });
@@ -75,6 +92,8 @@ export class ChibiRig {
 	private readonly hand = new THREE.Group();
 	private readonly props: Record<Exclude<HeldProp, null>, THREE.Object3D>;
 	private readonly seed: number;
+	private readonly procedural: THREE.Object3D[] = [];
+	private disposed = false;
 	private prevHeadYaw = 0;
 	private turnBlinkUntil = 0;
 
@@ -97,11 +116,57 @@ export class ChibiRig {
 		this.shadow.rotation.x = -Math.PI / 2;
 
 		this.buildBody(look);
+		const faceStart = this.head.children.length;
 		this.buildFace();
+		const faceEnd = this.head.children.length;
 		this.buildHair(look);
+		// 모델로 갈아 끼울 때 지울 몸과 머리카락 (얼굴은 남긴다)
+		const keep = new Set(this.head.children.slice(faceStart, faceEnd));
+		for (const g of [this.pelvis, this.head, ...this.arms, ...this.legs])
+			for (const c of g.children) if (!keep.has(c) && !this.arms.includes(c as THREE.Group) && c !== this.head && c !== this.hand) this.procedural.push(c);
 		this.blushMat = this.blushes[0]!.material as THREE.MeshBasicMaterial;
 		this.mouth = this.buildMouth();
 		this.props = this.buildProps();
+		loadModel(ch.lookKey)?.then((m) => {
+			if (!this.disposed) this.applyModel(m.clone(true));
+		});
+	}
+
+	/** Blender 모델의 조각을 같은 이름의 관절로 옮겨 붙이고, 만들어 둔 몸과 머리카락은 뗀다 */
+	private applyModel(model: THREE.Object3D) {
+		for (const o of this.procedural) o.removeFromParent();
+		const target: Record<string, THREE.Object3D> = {
+			pelvis: this.pelvis,
+			head: this.head,
+			arm0: this.arms[0]!,
+			arm1: this.arms[1]!,
+			leg0: this.legs[0]!,
+			leg1: this.legs[1]!,
+		};
+		const toonCache = new Map<string, THREE.Material>();
+		for (const [name, dst] of Object.entries(target)) {
+			const src = model.getObjectByName(name);
+			if (!src) continue;
+			for (const c of [...src.children]) {
+				if (JOINTS.has(c.name)) continue;
+				const meshes: THREE.Mesh[] = [];
+				c.traverse((o) => {
+					if (o instanceof THREE.Mesh) meshes.push(o);
+				});
+				for (const o of meshes) {
+					const std = o.material as THREE.MeshStandardMaterial;
+					const hex = `#${std.color.getHexString()}`;
+					if (!toonCache.has(hex)) toonCache.set(hex, toon(hex));
+					o.material = toonCache.get(hex)!;
+					o.castShadow = true;
+					o.receiveShadow = true;
+					const line = new THREE.Mesh(o.geometry, OUTLINE_SHELL);
+					line.name = 'outline';
+					o.add(line);
+				}
+				dst.add(c);
+			}
+		}
 	}
 
 	private buildBody(look: Look) {
@@ -428,6 +493,7 @@ export class ChibiRig {
 	}
 
 	dispose() {
+		this.disposed = true;
 		const shared = new Set<THREE.BufferGeometry>(Object.values(GEO));
 		this.root.traverse((o) => {
 			if (o instanceof THREE.Mesh && !shared.has(o.geometry)) o.geometry.dispose();
