@@ -1,16 +1,32 @@
-/** 캐릭터 외형. 참가자의 look 키로 고른다. 나중에 GLB 모델로 바꿔도 키는 그대로 쓴다 */
+/** 캐릭터 외형. 참가자의 look 키로 고른다 */
 
 export type HairStyle = 'short' | 'glasses' | 'bandana' | 'bob' | 'wavy' | 'pony' | 'cap';
 
+/** 윗옷 모양 */
+export type Outfit = 'shirt' | 'track' | 'hoodie' | 'apron' | 'blazer' | 'sweater' | 'cardigan';
+
 export interface Look {
 	hair: string;
+	/** 윗옷 (겉옷) */
 	top: string;
 	bottom: string;
 	style: HairStyle;
+	outfit?: Outfit;
+	/** 겉옷 안에 보이는 옷 */
+	inner?: string;
+	/** 줄무늬, 소매 끝, 앞치마, 끈 */
+	trim?: string;
+	/** 두건, 베레모, 리본 */
+	hat?: string;
 	skin?: string;
-	/** 가슴 띠 */
-	band?: string;
 	shoes?: string;
+	/** 운동화 밑창 (없으면 구두) */
+	sole?: string;
+	/** 반바지 + 양말 색 */
+	shorts?: string;
+	/** 바짓단을 접어 올림 */
+	rolled?: boolean;
+	earrings?: string;
 	/** 굵은 윗눈꺼풀과 속눈썹 */
 	lashes?: boolean;
 }
@@ -18,12 +34,76 @@ export interface Look {
 export const ELEMENT_COLOR = { 목: '#7cc98a', 화: '#f07a7a', 토: '#f2c94c', 금: '#f2f2f2', 수: '#6fa8e8' } as const;
 
 export const LOOKS: Record<string, Look> = {
-	doyun: { hair: '#3b2b26', top: ELEMENT_COLOR.화, bottom: '#3d4766', style: 'short', band: '#ffffff' },
-	seojun: { hair: '#2b2430', top: ELEMENT_COLOR.수, bottom: '#5a5f73', style: 'glasses' },
-	taeo: { hair: '#6b4a3a', top: ELEMENT_COLOR.토, bottom: '#4b5a4a', style: 'bandana' },
-	jia: { hair: '#1f1a22', top: ELEMENT_COLOR.금, bottom: '#3a3a4a', style: 'bob', band: '#2e3b5e', lashes: true },
-	harin: { hair: '#a8754f', top: ELEMENT_COLOR.목, bottom: '#6b5a8a', style: 'wavy', lashes: true },
-	sua: { hair: '#5a3a2a', top: '#ffc6d9', bottom: '#7a6a8a', style: 'pony', lashes: true },
+	doyun: {
+		hair: '#2e2320',
+		style: 'short',
+		outfit: 'track',
+		top: '#3f7fd9',
+		inner: '#3a3a42',
+		trim: '#ffffff',
+		bottom: '#2b2d36',
+		shorts: '#ffffff',
+		shoes: '#ef6a5a',
+		sole: '#fbf7f2',
+	},
+	seojun: {
+		hair: '#231d26',
+		style: 'glasses',
+		outfit: 'hoodie',
+		top: '#e2a93e',
+		trim: '#fffaf0',
+		bottom: '#6e6a5e',
+		shoes: '#3b4a6b',
+		sole: '#f4efe8',
+	},
+	taeo: {
+		hair: '#6b4a3a',
+		style: 'bandana',
+		outfit: 'apron',
+		top: '#86bde6',
+		trim: '#f4ead8',
+		hat: '#3d5a99',
+		bottom: '#5a4436',
+		rolled: true,
+		shoes: '#7a4a2e',
+	},
+	jia: {
+		hair: '#1f1a22',
+		style: 'bob',
+		outfit: 'blazer',
+		top: '#c79a6e',
+		inner: '#2b2b33',
+		bottom: '#3a3a46',
+		shoes: '#2a2228',
+		earrings: '#e8c25a',
+		lashes: true,
+	},
+	harin: {
+		hair: '#a8754f',
+		style: 'wavy',
+		outfit: 'sweater',
+		top: '#b9a3e3',
+		trim: '#f6efe2',
+		hat: '#e0604f',
+		bottom: '#6f8fbf',
+		rolled: true,
+		shoes: '#f4d36b',
+		sole: '#fbf7f2',
+		lashes: true,
+	},
+	sua: {
+		hair: '#5a3a2a',
+		style: 'pony',
+		outfit: 'cardigan',
+		top: '#9fd8c8',
+		inner: '#ffffff',
+		trim: '#7fc4b2',
+		hat: '#ffd25c',
+		bottom: '#f3eee8',
+		shoes: '#ffffff',
+		sole: '#e8e2dc',
+		lashes: true,
+	},
 };
 
 export function lookFor(key: string): Look {

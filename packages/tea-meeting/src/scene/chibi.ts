@@ -19,6 +19,14 @@ const SHOULDER_X = 0.18;
 const HAND_Y = -0.19;
 const Z = new THREE.Vector3(0, 0, 1);
 
+/** 납작한 조각용 공 (크기는 scale로) */
+const BLOB = new THREE.SphereGeometry(1, 16, 12);
+
+/** 색을 밝게(k>1) 또는 어둡게(k<1) */
+function shade(hex: string, k: number): string {
+	return `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
+}
+
 /** 머리 표면 위의 점과 법선 (u, v는 머리 중심 기준 x, y) */
 function onFace(u: number, v: number, lift = 0): { p: THREE.Vector3; n: THREE.Vector3 } {
 	const a = R * SKULL.x;
@@ -40,9 +48,7 @@ function stick(obj: THREE.Object3D, u: number, v: number, lift = 0.002, spin = 0
  * Blender로 만든 모델이 있는 외형. 관절 이름과 위치가 이 파일의 리그와 같다
  * (root → body → pelvis → head, arm0/arm1, leg0/leg1). 얼굴은 여기서 그린다.
  */
-const MODEL_URLS: Record<string, string> = {
-	sua: new URL('../assets/characters/sua.glb', import.meta.url).href,
-};
+const MODEL_URLS: Record<string, string> = {};
 const modelCache = new Map<string, Promise<THREE.Object3D>>();
 function loadModel(key: string): Promise<THREE.Object3D> | null {
 	const url = MODEL_URLS[key];
@@ -138,6 +144,17 @@ interface Eye {
 	brow: THREE.Mesh;
 	side: number;
 }
+
+/** 얼굴 배치: 눈은 크고 얼굴 아래쪽에, 입은 작게 그 아래에 (아기 얼굴 비율) */
+const FACE = {
+	eyeU: 0.124,
+	eyeV: -0.045,
+	eyeScale: 1.22,
+	browV: 0.066,
+	mouthV: -0.135,
+	blushU: 0.198,
+	blushV: -0.128,
+};
 
 /** 얼굴 높이 어림값 (고개 들기 계산용) */
 const HEAD_LIFT = 1.0;
@@ -240,26 +257,136 @@ export class ChibiRig {
 		const skin = toon(look.skin ?? '#ffe1cc');
 		const top = toon(look.top);
 		const bottom = toon(look.bottom);
+		const trim = toon(look.trim ?? '#ffffff');
+		const P = this.pelvis;
 		const torso = outlined(new THREE.CapsuleGeometry(0.16, 0.16, 6, 16), top, 1.06);
 		torso.position.y = 0.14;
 		torso.scale.set(1, 1, 0.85);
-		this.pelvis.add(torso);
-		if (look.band) {
-			const band = mesh(new THREE.TorusGeometry(0.15, 0.025, 8, 24), toon(look.band), false);
-			band.rotation.x = Math.PI / 2;
-			band.position.y = 0.2;
-			band.scale.set(1, 0.85, 1);
-			this.pelvis.add(band);
+		P.add(torso);
+		// 몸통 앞면 위의 납작한 조각 (안에 입은 옷, 앞치마, 주머니)
+		const patch = (mat: THREE.Material, x: number, y: number, sx: number, sy: number, sz = 0.02, z = 0.128, rz = 0) => {
+			const m = mesh(BLOB, mat, false);
+			m.position.set(x, y, z);
+			m.scale.set(sx, sy, sz);
+			m.rotation.z = rz;
+			P.add(m);
+			return m;
+		};
+		// 몸통 곡면을 따라 감싸는 앞판 (안에 입은 옷, 앞치마). arc는 앞쪽 각도 폭
+		const wrap = (color: string, y: number, h: number, arc: number, r = 0.164, flare = 0) => {
+			const g = new THREE.CylinderGeometry(r, r + flare, h, 18, 1, true, -arc / 2, arc);
+			const m = mesh(g, toon(color, { side: THREE.DoubleSide }), false);
+			m.position.y = y;
+			m.scale.set(1, 1, 0.85);
+			P.add(m);
+			return m;
+		};
+		const stripe = (parent: THREE.Object3D, mat: THREE.Material, x: number, y: number, z: number, len: number, r = 0.008) => {
+			const m = mesh(new THREE.CapsuleGeometry(r, len, 2, 6), mat, false);
+			m.position.set(x, y, z);
+			parent.add(m);
+			return m;
+		};
+		const collar = (mat: THREE.Material, r = 0.1, tube = 0.026) => {
+			const c = outlined(new THREE.TorusGeometry(r, tube, 8, 24), mat, 1.06);
+			c.rotation.x = Math.PI / 2 - 0.15;
+			c.position.set(0, 0.3, 0.005);
+			P.add(c);
+		};
+		const outfit = look.outfit ?? 'shirt';
+		switch (outfit) {
+			case 'track': {
+				// 앞이 열린 운동복: 안에 짙은 티, 지퍼 선, 세운 깃
+				wrap(look.inner ?? '#333333', 0.15, 0.2, 0.75);
+				for (const sx of [-1, 1]) stripe(P, trim, sx * 0.06, 0.15, 0.135, 0.18, 0.006);
+				collar(top, 0.105, 0.03);
+				break;
+			}
+			case 'blazer': {
+				wrap(look.inner ?? '#333333', 0.18, 0.16, 0.6);
+				const lapel = toon(shade(look.top, 0.86));
+				for (const sx of [-1, 1]) patch(lapel, sx * 0.052, 0.2, 0.026, 0.07, 0.01, 0.136, sx * 0.4);
+				wrap('#3a2a26', 0.075, 0.025, Math.PI * 2, 0.165);
+				patch(toon('#e8c25a'), 0, 0.075, 0.018, 0.016, 0.008, 0.14);
+				break;
+			}
+			case 'cardigan': {
+				wrap(look.inner ?? '#ffffff', 0.15, 0.2, 0.7);
+				for (const y of [0.2, 0.13, 0.06]) patch(toon('#ffffff'), -0.072, y, 0.012, 0.012, 0.008, 0.134);
+				// 목걸이 끈과 사원증
+				for (const sx of [-1, 1]) stripe(P, toon('#c6a6dc'), sx * 0.028, 0.215, 0.13, 0.07, 0.005).rotation.z = sx * 0.35;
+				patch(toon('#ffffff'), 0.0, 0.15, 0.03, 0.038, 0.008, 0.14);
+				patch(toon('#ff6f8e'), 0.0, 0.155, 0.011, 0.011, 0.005, 0.147);
+				break;
+			}
+			case 'hoodie': {
+				const hood = outlined(new THREE.TorusGeometry(0.11, 0.05, 10, 24), top, 1.05);
+				hood.rotation.x = Math.PI / 2 - 0.5;
+				hood.position.set(0, 0.29, -0.05);
+				P.add(hood);
+				patch(toon(shade(look.top, 0.9)), 0, 0.06, 0.1, 0.05, 0.02, 0.13);
+				for (const sx of [-1, 1]) stripe(P, trim, sx * 0.035, 0.23, 0.13, 0.06, 0.006);
+				break;
+			}
+			case 'apron': {
+				// 셔츠 깃 + 앞치마 (가슴받이, 목끈, 주머니)
+				const shirtCol = toon(shade(look.top, 1.08));
+				for (const sx of [-1, 1]) patch(shirtCol, sx * 0.045, 0.29, 0.045, 0.025, 0.02, 0.09, sx * 0.5);
+				wrap(look.trim ?? '#ffffff', 0.08, 0.17, 1.9, 0.166, 0.03);
+				wrap(look.trim ?? '#ffffff', 0.21, 0.1, 0.95, 0.166);
+				for (const sx of [-1, 1]) stripe(P, trim, sx * 0.07, 0.29, 0.08, 0.08, 0.008).rotation.z = sx * 0.35;
+				patch(toon(shade(look.trim ?? '#ffffff', 0.9)), 0, 0.06, 0.06, 0.035, 0.008, 0.145);
+				break;
+			}
+			case 'sweater': {
+				collar(trim, 0.1, 0.024);
+				// 물감 자국
+				const dots = ['#f2c94c', '#6fa8e8', '#f07a7a', '#7cc98a'];
+				dots.forEach((c, i) => {
+					const a = hash01(this.ch.id, i + 7);
+					patch(toon(c), -0.09 + i * 0.06, 0.05 + a * 0.16, 0.014 + a * 0.01, 0.012 + a * 0.008, 0.006, 0.137);
+				});
+				break;
+			}
+			default:
+				break;
 		}
+
 		for (const sx of [-1, 1]) {
 			const hip = new THREE.Group();
 			hip.position.set(sx * 0.075, HIP_HEIGHT, 0);
-			const leg = outlined(new THREE.CapsuleGeometry(0.06, 0.1, 4, 10), bottom, 1.08);
-			leg.position.y = -0.1;
+			if (look.shorts) {
+				// 반바지 + 맨다리 + 양말
+				const pants = outlined(new THREE.CapsuleGeometry(0.068, 0.04, 4, 10), bottom, 1.07);
+				pants.position.y = -0.04;
+				const leg = outlined(new THREE.CapsuleGeometry(0.042, 0.08, 4, 10), skin, 1.08);
+				leg.position.y = -0.12;
+				const sock = mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.05, 12), toon(look.shorts), false);
+				sock.position.y = -0.16;
+				const line = mesh(new THREE.CapsuleGeometry(0.006, 0.06, 2, 6), trim, false);
+				line.position.set(sx * 0.066, -0.04, 0);
+				hip.add(pants, leg, sock, line);
+			} else {
+				const leg = outlined(new THREE.CapsuleGeometry(0.06, 0.1, 4, 10), bottom, 1.08);
+				leg.position.y = -0.1;
+				hip.add(leg);
+				if (look.rolled) {
+					const cuff = mesh(new THREE.TorusGeometry(0.058, 0.016, 6, 16), toon(shade(look.bottom, 1.15)), false);
+					cuff.rotation.x = Math.PI / 2;
+					cuff.position.y = -0.155;
+					hip.add(cuff);
+				}
+			}
 			const shoe = outlined(new THREE.SphereGeometry(0.065, 12, 10), toon(look.shoes ?? '#5b3a2e'), 1.08);
 			shoe.scale.set(1, 0.7, 1.3);
 			shoe.position.set(0, -0.19, 0.02);
-			hip.add(leg, shoe);
+			hip.add(shoe);
+			if (look.sole) {
+				const sole = mesh(BLOB, toon(look.sole), false);
+				sole.scale.set(0.066, 0.018, 0.088);
+				sole.position.set(0, -0.218, 0.02);
+				hip.add(sole);
+			}
 			this.body.add(hip);
 			this.legs.push(hip);
 		}
@@ -271,6 +398,15 @@ export class ChibiRig {
 			const hand = outlined(new THREE.SphereGeometry(0.052, 12, 10), skin, 1.08);
 			hand.position.y = HAND_Y;
 			sh.add(arm, hand);
+			// 소매 끝
+			const cuffMat = outfit === 'track' || outfit === 'sweater' ? trim : outfit === 'cardigan' ? toon(look.trim ?? look.top) : null;
+			if (cuffMat) {
+				const cuff = mesh(new THREE.TorusGeometry(0.048, 0.014, 6, 16), cuffMat, false);
+				cuff.rotation.x = Math.PI / 2;
+				cuff.position.y = -0.148;
+				sh.add(cuff);
+			}
+			if (outfit === 'track') stripe(sh, trim, sx * 0.047, -0.08, 0, 0.12, 0.007);
 			this.pelvis.add(sh);
 			this.arms.push(sh);
 		}
@@ -300,6 +436,7 @@ export class ChibiRig {
 				open.add(lash);
 			}
 			const happy = mesh(GEO.arc, INK_MAT, false);
+			happy.scale.setScalar(FACE.eyeScale);
 			const line = mesh(GEO.line, INK_MAT, false);
 			root.add(open, happy, line);
 			this.head.add(root);
@@ -308,7 +445,7 @@ export class ChibiRig {
 			this.eyes.push({ root, open, happy, line, brow, side });
 
 			const blush = mesh(GEO.blush, new THREE.MeshBasicMaterial({ color: '#ff9fb0', transparent: true, opacity: 0, depthWrite: false }), false);
-			stick(blush, side * 0.17, -0.085, 0.004);
+			stick(blush, side * FACE.blushU, FACE.blushV, 0.004);
 			blush.scale.set(1.3, 0.8, 1);
 			if (this.blushes.length) blush.material = this.blushes[0]!.material;
 			this.head.add(blush);
@@ -337,14 +474,19 @@ export class ChibiRig {
 		const h = this.head;
 		switch (look.style) {
 			case 'short': {
-				for (const [x, z, r] of [
-					[0.05, 0.05, 0.2],
-					[-0.07, 0.02, -0.3],
-					[0.0, -0.08, 0.1],
+				// 삐죽삐죽 세운 머리: 정수리에서 앞으로 기울어진 뭉치
+				for (const [x, z, rz, rx, sc] of [
+					[0.0, 0.1, 0.05, 0.55, 1.1],
+					[0.1, 0.06, -0.45, 0.4, 0.95],
+					[-0.1, 0.06, 0.45, 0.4, 0.95],
+					[0.05, -0.04, -0.2, 0.1, 1.0],
+					[-0.06, -0.06, 0.25, -0.1, 0.9],
+					[0.0, -0.15, 0.0, -0.5, 0.85],
 				] as const) {
-					const spike = outlined(new THREE.ConeGeometry(0.06, 0.11, 8), hairM, 1.05);
-					spike.position.set(x, R * 1.02, z);
-					spike.rotation.z = r;
+					const spike = outlined(new THREE.ConeGeometry(0.065, 0.13, 8), hairM, 1.05);
+					spike.position.set(x, R * 1.04, z);
+					spike.rotation.set(rx, 0, rz);
+					spike.scale.setScalar(sc);
 					h.add(spike);
 				}
 				break;
@@ -356,21 +498,36 @@ export class ChibiRig {
 				h.add(ahoge);
 				const frame = flat(INK);
 				for (const sx of [-1, 1]) {
-					const ring = mesh(new THREE.TorusGeometry(0.066, 0.01, 6, 24), frame, false);
-					stick(ring, sx * 0.105, -0.01, 0.028);
+					const ring = mesh(new THREE.TorusGeometry(0.084, 0.011, 6, 28), frame, false);
+					stick(ring, sx * FACE.eyeU, FACE.eyeV, 0.03);
 					h.add(ring);
 				}
-				const bridge = mesh(new THREE.BoxGeometry(0.07, 0.01, 0.01), frame, false);
-				stick(bridge, 0, 0, 0.03);
+				const bridge = mesh(new THREE.BoxGeometry(0.05, 0.011, 0.011), frame, false);
+				stick(bridge, 0, FACE.eyeV + 0.02, 0.032);
 				h.add(bridge);
 				break;
 			}
 			case 'bandana': {
-				const band = outlined(new THREE.SphereGeometry(R * 1.12, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.32), toon('#e85d5d'), 1.03);
+				const hatM = toon(look.hat ?? '#e85d5d');
+				const band = outlined(new THREE.SphereGeometry(R * 1.12, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.32), hatM, 1.03);
 				band.rotation.x = -0.25;
-				const knot = outlined(new THREE.SphereGeometry(0.05, 10, 8), toon('#e85d5d'), 1.08);
+				const knot = outlined(new THREE.SphereGeometry(0.05, 10, 8), hatM, 1.08);
 				knot.position.set(0, 0.12, -R * 1.05);
 				h.add(band, knot);
+				// 매듭 꼬리 둘
+				for (const sx of [-1, 1]) {
+					const tail = outlined(new THREE.ConeGeometry(0.045, 0.14, 4), hatM, 1.06);
+					tail.position.set(sx * 0.05, 0.05, -R * 1.08);
+					tail.rotation.set(-0.5, 0, Math.PI + sx * 0.5);
+					h.add(tail);
+				}
+				// 두건 밖으로 나온 옆머리
+				for (const sx of [-1, 1]) {
+					const side = outlined(new THREE.SphereGeometry(0.08, 12, 10), hairM, 1.05);
+					side.scale.set(0.7, 1.1, 1);
+					side.position.set(sx * 0.27, 0.02, 0.0);
+					h.add(side);
+				}
 				break;
 			}
 			case 'bob': {
@@ -387,19 +544,39 @@ export class ChibiRig {
 				);
 				fringe.rotation.x = -0.2;
 				h.add(fringe);
+				if (look.earrings) {
+					for (const sx of [-1, 1]) {
+						const e = mesh(new THREE.SphereGeometry(0.018, 10, 8), toon(look.earrings), false);
+						e.position.set(sx * 0.315, -0.1, 0.0);
+						h.add(e);
+					}
+				}
 				break;
 			}
 			case 'wavy': {
 				const long = outlined(new THREE.CapsuleGeometry(0.22, 0.25, 6, 16), hairM, 1.04);
 				long.position.set(0, -0.2, -0.12);
 				long.scale.set(1.25, 1, 0.7);
-				const beret = outlined(new THREE.SphereGeometry(0.26, 24, 12), toon('#8e6bd6'), 1.04);
+				const hatM = toon(look.hat ?? '#8e6bd6');
+				const beret = outlined(new THREE.SphereGeometry(0.26, 24, 12), hatM, 1.04);
 				beret.scale.set(1.15, 0.35, 1.15);
 				beret.position.set(0.06, R * 0.95, -0.02);
 				beret.rotation.z = -0.3;
-				const nub = mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.05, 6), toon('#8e6bd6'));
+				const nub = mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.05, 6), hatM);
 				nub.position.set(0.1, R * 1.07, -0.02);
 				h.add(long, beret, nub);
+				// 어깨까지 물결치는 옆머리
+				for (const sx of [-1, 1]) {
+					for (const [y, x, z, r] of [
+						[-0.07, 0.27, -0.04, 0.082],
+						[-0.17, 0.285, -0.055, 0.08],
+						[-0.27, 0.275, -0.065, 0.072],
+					] as const) {
+						const wave = outlined(new THREE.SphereGeometry(r, 12, 10), hairM, 1.05);
+						wave.position.set(sx * x, y, z);
+						h.add(wave);
+					}
+				}
 				break;
 			}
 			case 'pony': {
@@ -408,7 +585,7 @@ export class ChibiRig {
 				pony.position.set(0, 0.02, -R * 1.15);
 				pony.name = 'pony';
 				h.add(pony);
-				const rib = toon('#ff8fb1');
+				const rib = toon(look.hat ?? '#ff8fb1');
 				for (const sx of [-1, 1]) {
 					const c = outlined(new THREE.ConeGeometry(0.06, 0.12, 4), rib, 1.08);
 					c.rotation.z = (sx * Math.PI) / 2;
@@ -539,8 +716,8 @@ export class ChibiRig {
 		const ly = f.lookY * 0.025;
 		for (const e of this.eyes) {
 			const shape: EyeShape = f.eyes;
-			const u = e.side * 0.115 + lx * (shape === 'open' || shape === 'big' || shape === 'small' ? 1 : 0.3);
-			const v = -0.018 + ly;
+			const u = e.side * FACE.eyeU + lx * (shape === 'open' || shape === 'big' || shape === 'small' ? 1 : 0.3);
+			const v = FACE.eyeV + ly;
 			stick(e.root, u, v, 0.004);
 			const roundEye = shape === 'open' || shape === 'big' || shape === 'small';
 			const closed = roundEye && blink > 0.75;
@@ -548,14 +725,14 @@ export class ChibiRig {
 			e.happy.visible = shape === 'happy';
 			e.line.visible = shape === 'line' || closed;
 			if (e.open.visible) {
-				const sc = shape === 'big' ? 1.22 : shape === 'small' ? 0.68 : 1;
+				const sc = FACE.eyeScale * (shape === 'big' ? 1.15 : shape === 'small' ? 0.68 : 1);
 				e.open.scale.set(sc, sc * (1 - 0.85 * blink), sc);
 			}
 			if (e.happy.visible) e.happy.rotation.z = 0;
-			e.line.scale.set(shape === 'line' ? 1 : 0.8, 1, 1);
+			e.line.scale.set((shape === 'line' ? 1 : 0.8) * FACE.eyeScale, 1, 1);
 			// 눈썹
-			const bv = 0.094 + 0.022 * f.browLift + (f.eyes === 'big' ? 0.012 : 0);
-			stick(e.brow, e.side * 0.11, bv, 0.004, Math.PI / 2 - e.side * 0.4 * f.browTilt);
+			const bv = FACE.browV + 0.022 * f.browLift + (f.eyes === 'big' ? 0.012 : 0);
+			stick(e.brow, e.side * FACE.eyeU, bv, 0.004, Math.PI / 2 - e.side * 0.4 * f.browTilt);
 		}
 
 		for (const [k, m] of Object.entries(this.mouth)) m.visible = k === f.mouth;
@@ -563,33 +740,33 @@ export class ChibiRig {
 		const mo = f.mouthOpen;
 		switch (f.mouth) {
 			case 'smile':
-				stick(m, 0, -0.098, 0.003, Math.PI);
+				stick(m, 0, FACE.mouthV + 0.027, 0.003, Math.PI);
 				m.scale.set(mo, mo, 1);
 				break;
 			case 'sad':
-				stick(m, 0, -0.125, 0.003);
+				stick(m, 0, FACE.mouthV, 0.003);
 				m.scale.set(0.9, 0.8, 1);
 				break;
 			case 'flat':
-				stick(m, 0, -0.11, 0.003);
+				stick(m, 0, FACE.mouthV + 0.015, 0.003);
 				m.scale.set(0.5, 1, 1);
 				break;
 			case 'o':
-				stick(m, 0, -0.105, 0.003);
+				stick(m, 0, FACE.mouthV + 0.01, 0.003);
 				m.scale.set(0.85 + 0.15 * mo, mo, 1);
 				break;
 			case 'grin':
-				stick(m, 0, -0.092, 0.003);
+				stick(m, 0, FACE.mouthV + 0.03, 0.003);
 				m.scale.set(mo, mo, 1);
 				break;
 		}
 
-		this.blushMat.opacity = clamp(0.25 + 0.6 * f.blush, 0, 0.9);
+		this.blushMat.opacity = clamp(0.45 + 0.45 * f.blush, 0, 0.9);
 	}
 
 	dispose() {
 		this.disposed = true;
-		const shared = new Set<THREE.BufferGeometry>(Object.values(GEO));
+		const shared = new Set<THREE.BufferGeometry>([...Object.values(GEO), BLOB]);
 		this.root.traverse((o) => {
 			if (o instanceof THREE.Mesh && !shared.has(o.geometry)) o.geometry.dispose();
 		});
