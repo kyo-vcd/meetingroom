@@ -10,7 +10,7 @@ import { DebugLayer } from './debug';
 import { StageFx } from './effects';
 import { FONT } from './materials';
 import { BubbleLayer, OVERLAY_CSS } from './overlay';
-import { buildRoom } from './room';
+import { buildRoom, CLOSEUP_WALLS, SHOP_BACK, SHOP_ROOF } from './room';
 
 /** 화면 크기는 모바일 세로로 고정 */
 export const STAGE_WIDTH = 390;
@@ -111,7 +111,10 @@ function StageScene({
 		const rigs = [...world.chars.values()].map((ch) => new ChibiRig(ch));
 		const fx = new StageFx(world);
 		const dbg = new DebugLayer(world);
-		return { room, rigs, fx, dbg, cam: new CameraRig() };
+		const upper = room.getObjectByName(CLOSEUP_WALLS)!;
+		const shopBack = room.getObjectByName(SHOP_BACK)!;
+		const shopRoof = room.getObjectByName(SHOP_ROOF)!;
+		return { room, upper, shopBack, shopRoof, rigs, fx, dbg, cam: new CameraRig() };
 	}, [world]);
 	const bubbles = useRef<BubbleLayer | null>(null);
 	const last = useRef<Hud | null>(null);
@@ -148,8 +151,9 @@ function StageScene({
 		parts.dbg.group.visible = debug;
 		if (debug) parts.dbg.update();
 		parts.cam.update(camera as THREE.PerspectiveCamera, world, paused ? 0 : delta * speed, t);
-		const upper = parts.room.getObjectByName('upperWalls');
-		if (upper) upper.visible = world.focus !== null;
+		parts.upper.visible = world.focus !== null;
+		parts.shopBack.visible = world.camera === 'counter';
+		parts.shopRoof.visible = world.camera === 'overview' || world.camera === 'counter';
 		bubbles.current?.update(camera, size.width, size.height);
 
 		const h: Hud = {

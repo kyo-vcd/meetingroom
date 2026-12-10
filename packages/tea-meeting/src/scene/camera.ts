@@ -115,7 +115,11 @@ export class CameraRig {
 		const tp = new THREE.Vector3(...s.pos);
 		const tl = new THREE.Vector3(...s.look);
 		// 처음이거나 말하는 사람 사이를 넘길 때는 컷
-		const cut = !this.key || (key !== this.key && key.startsWith('focus:') && this.key.startsWith('focus:'));
+		// 엔딩에서 자리마다 잡는 구도끼리도 컷으로 넘긴다 (방을 가로지르며 쓸고 가지 않게)
+		const group = (k: string) => k.startsWith('tea:') || k.startsWith('counter:');
+		const cut =
+			!this.key ||
+			(key !== this.key && ((key.startsWith('focus:') && this.key.startsWith('focus:')) || (group(key) && group(this.key))));
 		this.key = key;
 		if (cut) {
 			this.pos.copy(tp);
