@@ -136,6 +136,29 @@ export class Character {
 		if (yaw !== undefined) this.yaw = yaw;
 	}
 
+	/** 화면이 가려진 사이에 자리에 앉은 채로 옮겨 둔다 (장면 전환) */
+	sitAt(seat: Seat) {
+		this.clearQueue();
+		this.current = null;
+		this.path = null;
+		this.walking = false;
+		this.turningInPlace = false;
+		this.speed = 0;
+		this.offset = { x: 0, z: 0 };
+		this.lift = 0;
+		this.node = null;
+		this.seat = seat;
+		this.sitBlend = 1;
+		this.squash = this.squashTarget = 1;
+		this.pos = { ...seat.seat };
+		this.yaw = seat.yaw;
+		this.torsoYaw = this.headYaw = this.headPitch = this.eyeYaw = this.eyePitch = 0;
+		this.gaze = null;
+		this.gesture = null;
+		this.prevGesture = null;
+		this.touch(this.now);
+	}
+
 	/** 머리 중심의 월드 좌표 */
 	headPos(): { x: number; y: number; z: number } {
 		const sitLift = this.seat ? (this.seat.height + 0.03 - HIP_HEIGHT) * this.sitBlend : 0;

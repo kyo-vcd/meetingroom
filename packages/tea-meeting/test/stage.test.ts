@@ -10,6 +10,13 @@ describe.each(LAYOUTS.map((l) => [l.join('+') || '없음', l] as const))('찻자
 		expect(stage.teaTables.map((t) => t.seats.length - 1)).toEqual(sizes);
 	});
 
+	it('창가 탁자는 시안처럼 늘 셋이 한 줄로 놓인다 (빈 탁자 포함)', () => {
+		const all = [...stage.teaTables.map((t) => t.center), ...stage.spareTables];
+		expect(all).toHaveLength(3);
+		expect(new Set(all.map((c) => c.z)).size).toBe(1);
+		expect(all.map((c) => c.x).sort((a, b) => a - b)).toEqual([-1.62, 0, 1.62]);
+	});
+
 	it('입구에서 모든 자리까지 길이 있다', () => {
 		for (const seat of stage.seats.values()) {
 			const path = findPath(stage, stage.outsideNode, seat.standNode);

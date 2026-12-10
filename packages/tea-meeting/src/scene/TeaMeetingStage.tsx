@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { forwardRef, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import * as THREE from 'three';
 import { Simulation } from '../engine';
 import type { Phase, WorldEvent } from '../engine/world';
@@ -10,7 +10,7 @@ import { DebugLayer } from './debug';
 import { StageFx } from './effects';
 import { FONT } from './materials';
 import { BubbleLayer, OVERLAY_CSS } from './overlay';
-import { buildRoom, CLOSEUP_WALLS, SHOP_BACK, SHOP_ROOF } from './room';
+import { buildRoom, CAFE_SET, CLOSEUP_WALLS, SHOP_BACK, SHOP_ROOF } from './room';
 
 /** 화면 크기는 모바일 세로로 고정 */
 export const STAGE_WIDTH = 390;
@@ -40,6 +40,7 @@ interface Hud {
 export function TeaMeetingStage({ script, speed = 1, paused = false, debug = false, onEvent, onFinish, onReady, style }: TeaMeetingStageProps) {
 	const sim = useMemo(() => new Simulation(script, { check: true }), [script]);
 	const overlayRef = useRef<HTMLDivElement>(null);
+	const curtainRef = useRef<HTMLDivElement>(null);
 	const [hud, setHud] = useState<Hud>({ phase: 'entrance', compatVisible: false, compatRevealed: 0 });
 	const cbs = useRef({ onEvent, onFinish });
 	cbs.current = { onEvent, onFinish };
@@ -80,10 +81,11 @@ export function TeaMeetingStage({ script, speed = 1, paused = false, debug = fal
 				gl={{ antialias: true, preserveDrawingBuffer: true }}
 				style={{ position: 'absolute', inset: 0 }}
 			>
-				<StageScene sim={sim} speed={speed} paused={paused} debug={debug} overlay={overlayRef} onHud={setHud} />
+				<StageScene sim={sim} speed={speed} paused={paused} debug={debug} overlay={overlayRef} curtain={curtainRef} onHud={setHud} />
 			</Canvas>
 			<div ref={overlayRef} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />
 			<HudView hud={hud} sim={sim} />
+			<Curtain ref={curtainRef} />
 		</div>
 	);
 }
@@ -94,6 +96,7 @@ function StageScene({
 	paused,
 	debug,
 	overlay,
+	curtain,
 	onHud,
 }: {
 	sim: Simulation;
@@ -101,6 +104,7 @@ function StageScene({
 	paused: boolean;
 	debug: boolean;
 	overlay: React.RefObject<HTMLDivElement | null>;
+	curtain: React.RefObject<HTMLDivElement | null>;
 	onHud: (h: Hud) => void;
 }) {
 	const { scene, camera, size } = useThree();
@@ -113,7 +117,8 @@ function StageScene({
 		const upper = room.getObjectByName(CLOSEUP_WALLS)!;
 		const shopBack = room.getObjectByName(SHOP_BACK)!;
 		const shopRoof = room.getObjectByName(SHOP_ROOF)!;
-		return { room, upper, shopBack, shopRoof, rigs, fx, dbg, cam: new CameraRig() };
+		const cafe = room.getObjectByName(CAFE_SET)!;
+		return { room, upper, shopBack, shopRoof, cafe, rigs, fx, dbg, cam: new CameraRig() };
 	}, [world]);
 	const bubbles = useRef<BubbleLayer | null>(null);
 	const last = useRef<Hud | null>(null);
@@ -150,9 +155,23 @@ function StageScene({
 		parts.dbg.group.visible = debug;
 		if (debug) parts.dbg.update();
 		parts.cam.update(camera as THREE.PerspectiveCamera, world, paused ? 0 : delta * speed, t);
-		parts.upper.visible = world.focus !== null;
-		parts.shopBack.visible = world.camera === 'counter';
-		parts.shopRoof.visible = world.camera === 'overview' || world.camera === 'counter';
+		parts.upper.visible = world.focus !== null || world.camera === 'cafe';
+		const cam = world.camera;
+		parts.cafe.visible = world.ui.cafe;
+		parts.shopBack.visible = cam === 'counter' || cam === 'cafe';
+		parts.shopRoof.visible = cam === 'overview' || cam === 'counter' || cam === 'cafe';
+		if (curtain.current) {
+			const tr = world.ui.transition;
+			let a = 0;
+			if (tr) {
+				const e = t - tr.t0;
+				a = e < tr.out ? e / tr.out : e < tr.out + tr.hold ? 1 : 1 - (e - tr.out - tr.hold) / tr.in;
+				a = Math.min(1, Math.max(0, a));
+				a = a * a * (3 - 2 * a);
+			}
+			curtain.current.style.opacity = a.toFixed(3);
+			curtain.current.style.visibility = a > 0 ? 'visible' : 'hidden';
+		}
 		bubbles.current?.update(camera, size.width, size.height);
 
 		const h: Hud = {
@@ -188,6 +207,33 @@ function StageScene({
 		</>
 	);
 }
+
+/** 결과 발표 뒤 장면이 바뀔 때 화면을 덮는 막 */
+const Curtain = forwardRef<HTMLDivElement>(function Curtain(_, ref) {
+	return (
+		<div
+			ref={ref}
+			style={{
+				position: 'absolute',
+				inset: 0,
+				pointerEvents: 'none',
+				visibility: 'hidden',
+				opacity: 0,
+				background: 'radial-gradient(circle at 50% 46%, #3a2a24 0%, #1b1622 70%)',
+				display: 'flex',
+				flexDirection: 'column',
+				alignItems: 'center',
+				justifyContent: 'center',
+				gap: 10,
+				color: '#ffe7b0',
+			}}
+		>
+			<div style={{ fontSize: 34 }}>☕</div>
+			<div style={{ fontSize: 18, fontWeight: 800, letterSpacing: 0.5 }}>찻자리로 옮겨 갑니다</div>
+			<div style={{ fontSize: 12, color: '#c9b9a6' }}>짝이 된 사람은 창가로, 남은 사람은 짜장면 집으로</div>
+		</div>
+	);
+});
 
 const PHASE_LABEL: Record<Phase, string> = {
 	entrance: '입장',

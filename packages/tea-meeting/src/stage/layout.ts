@@ -39,12 +39,16 @@ export interface StageLayout {
 	seats: Map<string, Seat>;
 	meeting: { left: string[]; right: string[]; table: { x: number; z0: number; z1: number; width: number } };
 	teaTables: TeaTable[];
+	/** 아무도 앉지 않는 찻자리 탁자 (시안처럼 창가 탁자는 늘 셋) */
+	spareTables: V2[];
 	stools: string[];
 	counter: { x0: number; x1: number; z0: number; z1: number; height: number };
 	/** 배달원이 짜장면을 내려놓는 자리 (스툴마다 하나) */
 	deliverySpots: string[];
 	outsideNode: string;
 	doorNode: string;
+	/** 문 바로 안쪽 (배달원이 마지막에 서 있는 곳) */
+	doorInsideNode: string;
 	window: V2;
 }
 
@@ -55,15 +59,15 @@ export const TABLE_HEIGHT = 0.5;
 
 const AISLE = { left: -1.75, right: 1.75, back: -2.5, front: 2.75 } as const;
 export const MEETING_Z = [-1.15, -0.15, 0.85] as const;
-/** 탁자가 셋이면 V자로 놓는다: 양옆 둘은 통로 가까이, 가운데 하나는 창가 안쪽 */
-export const TEA_V = [
-	{ x: -1.3, z: -3.15 },
-	{ x: 0, z: -4.25 },
-	{ x: 1.3, z: -3.15 },
+/** 창가 찻자리 탁자 셋 (시안처럼 한 줄). 무리가 둘이면 양옆, 하나면 가운데에 앉는다 */
+export const TEA_ROW = [
+	{ x: -1.62, z: -3.75 },
+	{ x: 0, z: -3.75 },
+	{ x: 1.62, z: -3.75 },
 ] as const;
-/** 가운데 창가 자리로 들어가는 길 (양옆 탁자 사이) */
-const CENTER_LANE_X = 0;
 const STOOL_Z = 3.7;
+/** 찻자리 양옆 자리가 화면 쪽으로 돌아앉는 각도 */
+const TEA_SIDE_YAW = (32 * Math.PI) / 180;
 const STOOL_X = [-0.62, -0.07, 0.48, 1.03, 1.58, 2.13] as const;
 
 /**
@@ -144,18 +148,11 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 	const teaTables: TeaTable[] = placed.map(({ x: tx, z: tz, guests }, ti) => {
 		const ids: string[] = [];
 		const n = guests + 1;
-		const seatR = n >= 4 ? 0.66 : 0.62;
+		const seatR = n >= 4 ? 0.66 : n === 3 ? 0.62 : 0.57;
 		const radius = n >= 4 ? 0.46 : 0.42;
-		// 창가 안쪽 탁자는 양옆 탁자 사이 길로 들어간다
-		const inner = placed.length === 3 && tz < AISLE.back - 1.2;
-		let lane: string | null = null;
-		if (inner) {
-			lane = add(`tea:${ti}:lane`, CENTER_LANE_X, tz + 0.45);
-			const top = onAisle('back', 'C:back', CENTER_LANE_X, AISLE.back);
-			link(lane, top);
-		}
 		// 자리 각도: 0은 오른쪽(+x), 90은 안쪽(창가). 첫 자리는 왼쪽(180)
-		const angles = n === 2 ? [180, 0] : n === 3 ? [180, 0, 90] : [180, 0, 60, 120];
+		// 시안처럼 둘은 탁자 앞쪽에 나란히 비스듬히 앉아 화면 쪽을 본다
+		const angles = n === 2 ? [195, -15] : n === 3 ? [195, -15, 90] : [195, -15, 60, 120];
 		angles.forEach((deg, k) => {
 			const th = (deg * Math.PI) / 180;
 			const dx = Math.cos(th);
@@ -163,12 +160,11 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 			const id = `tea:${ti}:${k}`;
 			const seat = { x: tx + dx * seatR, z: tz + dz * seatR };
 			const stand = add(`${id}:stand`, tx + dx * (seatR - 0.12), tz + dz * (seatR - 0.12));
-			if (deg === 0 || deg === 180) {
+			if (Math.abs(Math.cos(th)) > 0.9) {
 				// 옆자리: 앞쪽(통로 쪽)에서 들어온다
 				const entry = add(`${id}:entry`, tx + dx * (seatR - 0.12), tz + 0.45);
 				link(stand, entry);
-				if (lane) link(entry, lane);
-				else link(entry, onAisle('back', `${id}:aisle`, tx + dx * (seatR - 0.12), AISLE.back));
+				link(entry, onAisle('back', `${id}:aisle`, tx + dx * (seatR - 0.12), AISLE.back));
 			} else {
 				// 안쪽 자리: 옆자리 뒤로 돌아 들어온다. 가운데 탁자는 자기 쪽, 옆 탁자는 가운데 쪽으로
 				const side = tx === 0 ? (dx >= 0 ? 1 : -1) : -Math.sign(tx);
@@ -182,14 +178,15 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 				kind: 'chair',
 				seat,
 				standNode: stand,
-				// 탁자 가운데를 본다
-				yaw: Math.atan2(-dx, -dz),
+				// 양옆 자리는 탁자 쪽으로 비스듬히 화면을 보고(시안), 안쪽 자리는 탁자 가운데를 본다
+				yaw: Math.abs(dx) > 0.9 ? -Math.sign(dx) * TEA_SIDE_YAW : Math.atan2(-dx, -dz),
 				height: CHAIR_HEIGHT,
 			});
 			ids.push(id);
 		});
 		return { id: `tea:${ti}`, center: { x: tx, z: tz }, radius, seats: ids };
 	});
+	const spareTables = TEA_ROW.filter((p) => !placed.some((q) => q.x === p.x)).map((p) => ({ x: p.x, z: p.z }));
 
 	// 짜장면 카운터: 스툴에 앉아 카메라 쪽(+z)을 본다. 배달원은 카운터 앞(+z 쪽)에서 내려놓는다
 	const stools: string[] = [];
@@ -231,23 +228,22 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 		seats,
 		meeting: { ...meeting, table: { x: 0, z0: -1.8, z1: 1.4, width: 1.15 } },
 		teaTables,
+		spareTables,
 		stools,
 		counter: { x0: -0.95, x1: 2.45, z0: 4.1, z1: 4.5, height: 0.62 },
 		deliverySpots,
 		outsideNode: outside,
 		doorNode: door,
+		doorInsideNode: ldoor,
 		window: { x: 0, z: ROOM.z0 },
 	};
 }
 
 /** 무리 수와 크기에 맞춰 탁자 자리를 정한다 */
 export function teaPlacement(groupSizes: number[]): { x: number; z: number; guests: number }[] {
-	const n = groupSizes.length;
-	const zFor = (g: number) => (g >= 2 ? -3.75 : -3.45);
-	if (n >= 3) return TEA_V.slice(0, n).map((p, i) => ({ ...p, guests: Math.min(groupSizes[i]!, 1) }));
-	if (n === 2) return groupSizes.map((g, i) => ({ x: i === 0 ? -1.2 : 1.2, z: zFor(g), guests: Math.min(g, 3) }));
-	if (n === 1) return [{ x: 0, z: zFor(groupSizes[0]!), guests: Math.min(groupSizes[0]!, 3) }];
-	return [];
+	const n = Math.min(groupSizes.length, 3);
+	const slots = n === 3 ? [0, 1, 2] : n === 2 ? [0, 2] : n === 1 ? [1] : [];
+	return slots.map((k, i) => ({ ...TEA_ROW[k]!, guests: Math.max(1, Math.min(groupSizes[i]!, n === 3 ? 1 : 3)) }));
 }
 
 /** 노드 사이의 가장 짧은 길 (다익스트라). 노드 좌표 목록을 돌려준다. */

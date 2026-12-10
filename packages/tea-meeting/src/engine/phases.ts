@@ -1,5 +1,5 @@
 import { TABLE_HEIGHT } from '../stage/layout';
-import { avoidGazeChance, gazeHold, reactionDelay, reactionScale, walkSpeed } from '../motion/personality';
+import { avoidGazeChance, gazeHold, reactionDelay, reactionScale } from '../motion/personality';
 import type { Character } from './character';
 import { rankFor } from '../script';
 import { DELIVERY_ID, join, sleep, until, type Co, type Task, type World } from './world';
@@ -233,89 +233,65 @@ function* reveal(w: World): Co {
 	yield* sleep(w, 3.0);
 }
 
-// ---------- 6. 이동 ----------
+// ---------- 6. 이동 (화면 전환) ----------
 
+/** 어두워지는 시간, 가려진 채 머무는 시간, 밝아지는 시간 */
+export const TRANSITION = { out: 0.8, hold: 0.9, in: 0.9 } as const;
+
+/**
+ * 결과 발표가 끝나면 화면이 어두워지고, 그 사이 찻자리와 짜장면 가게가 차려지고 모두 자리에 앉는다.
+ * 밝아지면 시안과 같은 구도의 엔딩 공간이다.
+ */
 function* move(w: World): Co {
 	w.setPhase('move');
-	w.camera = 'overview';
 	w.ui.arrows = [];
-	const tasks: Task[] = [];
+	w.ui.transition = { t0: w.time, ...TRANSITION };
+	yield* sleep(w, TRANSITION.out + 0.05);
+
+	// 가려진 사이: 사람들을 잠깐 숨기고 자리에 앉혀 둔다
+	const people = [...w.characters()].filter((c) => !c.npc);
+	for (const ch of people) ch.visible = false;
 	const tables = w.stage.teaTables;
-	// 탁자가 셋이면 양옆 탁자부터 채운다 (창가 안쪽 탁자는 마지막)
-	const tableOrder = tables.length === 3 ? [0, 2, 1] : tables.map((_, i) => i);
+	const shown = w.time + TRANSITION.hold + TRANSITION.in * 0.6;
 	w.outcome.groups.forEach((g, i) => {
-		const table = tables[tableOrder[i]!]!;
+		const table = tables[i]!;
 		const color = TEA_COLORS[i % TEA_COLORS.length]!;
-		for (const seatId of table.seats) {
-			const s = w.stage.seats.get(seatId)!.seat;
-			const dx = s.x - table.center.x;
-			const dz = s.z - table.center.z;
+		const members = [g.host, ...g.guests];
+		table.seats.forEach((seatId, k) => {
+			const seat = w.stage.seats.get(seatId)!;
+			const ch = w.ch(members[k]!);
+			ch.sitAt(seat);
+			const dx = seat.seat.x - table.center.x;
+			const dz = seat.seat.z - table.center.z;
 			const d = Math.hypot(dx, dz);
-			w.props.teaCups.push({ x: table.center.x + (dx / d) * 0.24, z: table.center.z + (dz / d) * 0.24 + 0.04, seat: seatId, color, t: w.time });
+			// 밝아질 때쯤 찻잔이 하나씩 톡톡 놓인다
+			w.props.teaCups.push({ x: table.center.x + (dx / d) * 0.24, z: table.center.z + (dz / d) * 0.24 + 0.04, seat: seatId, color, t: shown + i * 0.25 + k * 0.1 });
+		});
+		for (const [k, id] of members.entries()) {
+			const ch = w.ch(id);
+			ch.setMood('smile');
+			ch.look({ kind: 'char', id: k === 0 ? g.guests[0]! : g.host }, 2.5);
 		}
-		tasks.push(w.spawn(groupGo(w, w.ch(g.host), g.guests.map((id) => w.ch(id)), table.seats)));
 	});
 	const stools = stoolsFor(w.outcome.solos.length).map((i) => w.stage.stools[i]!);
-	// 문에서 먼 사람부터 앉도록 x 큰 자리부터 나눈다
-	const solos = [...w.outcome.solos];
-	const pairs = solos.map((id, i) => [id, stools[i]!] as const);
-	pairs.forEach(([id, stool], i) => tasks.push(w.spawn(soloGo(w, w.ch(id), stool, 0.6 + i * 0.35))));
-	tasks.push(w.spawn(delivery(w, stools)));
-	yield* join(tasks);
-	yield* sleep(w, 0.6);
+	w.outcome.solos.forEach((id, i) => {
+		const ch = w.ch(id);
+		ch.sitAt(w.stage.seats.get(stools[i]!)!);
+		ch.setMood('sad');
+	});
+	w.ui.cafe = true;
+	w.camera = 'cafe';
+	w.focus = null;
+	yield* sleep(w, 0.1);
+	for (const ch of people) ch.visible = true;
+	yield* sleep(w, TRANSITION.hold + TRANSITION.in - 0.15);
+	w.ui.transition = null;
 }
 
 /** 솔로는 한 칸씩 띄워 앉는다 */
 export function stoolsFor(n: number): number[] {
 	const pref = [1, 3, 5, 0, 2, 4];
 	return pref.slice(0, n).sort((a, b) => a - b);
-}
-
-function* groupGo(w: World, host: Character, guests: Character[], seats: string[]): Co {
-	yield* sleep(w, host.rng.range(0.2, 0.8));
-	const first = guests[0]!;
-	// 대담한 쪽이 먼저 손을 내민다
-	const [bold, other] = host.personality.boldness >= first.personality.boldness ? [host, first] : [first, host];
-	bold.look({ kind: 'char', id: other.id }, 1.2);
-	bold.play('offerHand');
-	yield* sleep(w, 0.6);
-	other.look({ kind: 'char', id: bold.id }, 0.8);
-	other.express('shy', 1.2);
-	bold.standUp();
-	yield* sleep(w, bold.rng.range(0.2, 0.4));
-	other.standUp();
-	const all = [host, ...guests];
-	// 다 같이 같은 속도로 걷는다
-	const common = Math.min(...all.map((c) => walkSpeed(c.personality, 'normal')));
-	all.forEach((ch, k) => {
-		if (k >= 2) {
-			ch.wait(0.3 * (k - 1));
-			ch.standUp();
-		}
-		ch.setMood('happy');
-		ch.goSit(seats[k]!, w, { gait: 'normal', speedMul: common / walkSpeed(ch.personality, 'normal') });
-		ch.then(() => {
-			const look = k === 0 ? guests[0]! : host;
-			ch.look({ kind: 'char', id: look.id }, 1.5);
-			ch.setMood('smile');
-		});
-	});
-	yield* until(() => all.every((c) => c.idle));
-}
-
-function* soloGo(w: World, ch: Character, stool: string, delay: number): Co {
-	yield* sleep(w, delay + ch.rng.range(0, 0.3));
-	ch.standUp();
-	yield* until(() => ch.idle);
-	ch.play('sigh');
-	yield* sleep(w, 0.5);
-	const table = w.stage.teaTables[0];
-	ch.goSit(stool, w, {
-		gait: 'sad',
-		onHalf: table ? (c) => c.look({ kind: 'point', x: table.center.x, y: 0.9, z: table.center.z }, 1.2) : undefined,
-	});
-	yield* until(() => ch.idle);
-	ch.setMood('sad');
 }
 
 function* delivery(w: World, stools: string[]): Co {
@@ -355,39 +331,44 @@ function* delivery(w: World, stools: string[]): Co {
 		npc.play('bow');
 		yield* sleep(w, 1.2);
 	}
-	npc.walkTo(w.stage.outsideNode);
+	// 시안처럼 문 안쪽에 서서 웃으며 지켜본다
+	npc.walkTo(w.stage.doorInsideNode);
 	yield* until(() => npc.idle);
-	npc.visible = false;
-	npc.carry = null;
+	npc.turnTo(Math.PI / 4);
+	yield* until(() => npc.idle);
+	npc.setMood('happy');
+	npc.play('wave');
 }
 
 // ---------- 7. 엔딩 ----------
 
 function* ending(w: World): Co {
 	w.setPhase('ending');
-	const dur = 15;
+	const dur = 25;
 	const end = w.time + dur;
 	const tasks: Task[] = [];
+	const stools = w.outcome.solos.map((id) => w.ch(id).seat!.id);
+	tasks.push(w.spawn(delivery(w, stools)));
 	for (const g of w.outcome.groups) for (const id of [g.host, ...g.guests]) tasks.push(w.spawn(teaLoop(w, w.ch(id), end)));
 	for (const id of w.outcome.solos) tasks.push(w.spawn(noodleLoop(w, w.ch(id), end)));
 	tasks.push(w.spawn(endingCamera(w, end)));
 	yield* join(tasks);
 }
 
-/** 세로 화면이라 한 번에 한 탁자, 솔로는 둘씩 잡고 돌아가며 보여 준 뒤 전체로 빠진다 */
+/**
+ * 시안 구도(전체)로 시작해 배달원이 들어오는 걸 보여 주고,
+ * 세로 화면이라 한 번에 한 탁자, 솔로는 둘씩 잡아 돌아가며 보여 준 뒤 다시 전체로 빠진다.
+ */
 function* endingCamera(w: World, end: number): Co {
-	const subjects: { shot: 'tea' | 'counter'; ids: string[] }[] = w.outcome.groups.map((g) => ({ shot: 'tea' as const, ids: [g.host, ...g.guests] }));
+	w.camera = 'cafe';
+	w.focus = null;
+	const order: { shot: 'tea' | 'counter'; ids: string[] }[] = w.outcome.groups.map((g) => ({ shot: 'tea' as const, ids: [g.host, ...g.guests] }));
 	const solos = [...w.outcome.solos].sort((a, b) => w.ch(a).pos.x - w.ch(b).pos.x);
-	const groups: string[][] = [];
-	for (let i = 0; i < solos.length; i += 2) groups.push(solos.slice(i, i + 2));
-	// 찻자리와 솔로를 번갈아
-	const counter = groups.map((ids) => ({ shot: 'counter' as const, ids }));
-	const order: typeof subjects = [];
-	for (let i = 0; i < Math.max(subjects.length, counter.length); i++) {
-		if (subjects[i]) order.push(subjects[i]!);
-		if (counter[i]) order.push(counter[i]!);
-	}
-	const finale = 3.5;
+	// 솔로는 짜장면이 놓인 뒤에 잡는다
+	for (let i = 0; i < solos.length; i += 2) order.push({ shot: 'counter', ids: solos.slice(i, i + 2) });
+	const opening = 5.5;
+	const finale = 4;
+	yield* sleep(w, opening);
 	const each = Math.max(2.4, (end - w.time - finale) / Math.max(order.length, 1));
 	for (const s of order) {
 		if (w.time + 1.5 > end - finale) break;
@@ -396,7 +377,7 @@ function* endingCamera(w: World, end: number): Co {
 		yield* sleep(w, each);
 	}
 	w.focus = null;
-	w.camera = 'overview';
+	w.camera = 'cafe';
 	yield* until(() => w.time >= end);
 }
 
@@ -438,7 +419,15 @@ function* teaLoop(w: World, ch: Character, end: number): Co {
 
 function* noodleLoop(w: World, ch: Character, end: number): Co {
 	const front = () => ({ kind: 'point' as const, x: ch.pos.x, y: 0.62, z: ch.pos.z + 0.45 });
-	yield* sleep(w, ch.rng.range(0.1, 1.0));
+	const door = w.stage.nodes.get(w.stage.doorNode)!.p;
+	// 짜장면이 올 때까지: 한숨 쉬고 문 쪽을 힐끔거린다
+	yield* sleep(w, ch.rng.range(0.1, 0.8));
+	while (w.time < end - 2 && !w.props.bowls.some((b) => b.stool === ch.seat?.id)) {
+		if (ch.rng.chance(0.45)) ch.play('sigh');
+		ch.look({ kind: 'point', x: door.x, y: 1.0, z: door.z }, 1.4);
+		yield* sleep(w, ch.rng.range(1.2, 2.0));
+	}
+	yield* sleep(w, 0.4);
 	while (w.time < end - 2) {
 		const roll = ch.rng.next();
 		if (roll < 0.62) {

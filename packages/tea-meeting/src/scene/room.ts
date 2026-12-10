@@ -18,6 +18,8 @@ export const TABLE_TOP = TABLE_HEIGHT + 0.035;
 /** 가까이 잡을 때만 켜는 묶음 이름 */
 export const CLOSEUP_WALLS = 'upperWalls';
 export const SHOP_BACK = 'shopBack';
+/** 결과 발표 뒤에 보이는 찻자리와 짜장면 가게 */
+export const CAFE_SET = 'cafeSet';
 /** 차양과 간판: 미팅석을 잡는 구도에서는 앞을 가리므로 끈다 */
 export const SHOP_ROOF = 'shopRoof';
 
@@ -223,68 +225,94 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 	g.add(runner);
 	g.add(bigVase(mt.x, mcz));
 
+	// ── 여기부터는 결과 발표 뒤 화면이 바뀌면 보이는 것들 (찻자리와 짜장면 가게) ──
+	const cafe = new THREE.Group();
+	cafe.name = CAFE_SET;
+	cafe.visible = false;
+	g.add(cafe);
+
 	// 찻자리 둥근 탁자: 레이스 받침, 꽃병, 다과 접시
-	const doily = doilyTexture();
-	for (const t of stage.teaTables) {
-		const tg = new THREE.Group();
-		const ttop = outlined(new THREE.CylinderGeometry(t.radius, t.radius, 0.06, 32), toon(WOOD), 1.03);
-		ttop.position.y = TABLE_HEIGHT;
-		const pedestal = mesh(
-			new THREE.LatheGeometry(
-				[
-					new THREE.Vector2(0.04, 0),
-					new THREE.Vector2(0.07, 0.06),
-					new THREE.Vector2(0.045, 0.14),
-					new THREE.Vector2(0.06, 0.24),
-					new THREE.Vector2(0.04, 0.36),
-					new THREE.Vector2(0.05, TABLE_HEIGHT - 0.03),
-				],
-				12,
-			),
-			toon(WOOD_D),
-		);
-		tg.add(ttop, pedestal);
-		for (let i = 0; i < 4; i++) {
-			const foot = mesh(new THREE.BoxGeometry(0.42, 0.05, 0.07), toon(WOOD_D));
-			foot.rotation.y = (i * Math.PI) / 4 + Math.PI / 4;
-			foot.position.y = 0.03;
-			if (i < 2) tg.add(foot);
+	for (const t of stage.teaTables) cafe.add(teaTable(t.center, t.radius, t.seats.length));
+	// 빈 탁자: 시안처럼 창가에 늘 셋이 놓인다. 의자는 창가 쪽으로 둘
+	for (const c of stage.spareTables) {
+		cafe.add(teaTable(c, 0.42, 2));
+		for (const deg of [140, 40]) {
+			const th = (deg * Math.PI) / 180;
+			const dx = Math.cos(th);
+			const dz = -Math.sin(th);
+			cafe.add(
+				chair({
+					id: 'spare',
+					kind: 'chair',
+					seat: { x: c.x + dx * 0.62, z: c.z + dz * 0.62 },
+					standNode: '',
+					yaw: Math.atan2(-dx, -dz),
+					height: CHAIR_HEIGHT,
+				}),
+			);
 		}
-		const lace = new THREE.Mesh(
-			new THREE.CircleGeometry(0.3, 40),
-			new THREE.MeshToonMaterial({ map: doily, transparent: true, alphaTest: 0.4 }),
-		);
-		lace.rotation.x = -Math.PI / 2;
-		lace.position.y = TABLE_TOP + 0.003;
-		lace.receiveShadow = true;
-		tg.add(lace);
-		// 꽃병과 접시는 찻잔이 없는 쪽에 둔다
-		const v = smallVase('#fff2b8');
-		const plate = sweetsPlate();
-		if (t.seats.length <= 2) {
-			v.position.set(0, TABLE_TOP, -0.2);
-			plate.position.set(0, TABLE_TOP, 0.12);
-		} else {
-			v.position.set(0, TABLE_TOP, 0.02);
-			plate.position.set(0, TABLE_TOP, 0.24);
-		}
-		tg.add(v, plate);
-		tg.position.set(t.center.x, 0, t.center.z);
-		g.add(tg);
 	}
 
-	// 의자
+	// 의자: 미팅 의자는 처음부터, 찻자리 의자와 스툴은 나중에
 	for (const seat of stage.seats.values()) {
-		if (seat.kind === 'chair') g.add(chair(seat));
-		else g.add(stool(seat));
+		const obj = seat.kind === 'chair' ? chair(seat) : stool(seat);
+		(seat.id.startsWith('meet:') ? g : cafe).add(obj);
 	}
 
 	// 짜장면 가게
-	g.add(counter(stage));
-	g.add(shopFront(stage));
-	g.add(shopBack(stage));
+	cafe.add(counter(stage));
+	cafe.add(shopFront(stage));
+	cafe.add(shopBack(stage));
 
 	return g;
+}
+
+function teaTable(center: { x: number; z: number }, radius: number, seats: number): THREE.Group {
+	const tg = new THREE.Group();
+	const ttop = outlined(new THREE.CylinderGeometry(radius, radius, 0.06, 32), toon(WOOD), 1.03);
+	ttop.position.y = TABLE_HEIGHT;
+	const pedestal = mesh(
+		new THREE.LatheGeometry(
+			[
+				new THREE.Vector2(0.04, 0),
+				new THREE.Vector2(0.07, 0.06),
+				new THREE.Vector2(0.045, 0.14),
+				new THREE.Vector2(0.06, 0.24),
+				new THREE.Vector2(0.04, 0.36),
+				new THREE.Vector2(0.05, TABLE_HEIGHT - 0.03),
+			],
+			12,
+		),
+		toon(WOOD_D),
+	);
+	tg.add(ttop, pedestal);
+	for (let i = 0; i < 2; i++) {
+		const foot = mesh(new THREE.BoxGeometry(0.42, 0.05, 0.07), toon(WOOD_D));
+		foot.rotation.y = (i * Math.PI) / 4 + Math.PI / 4;
+		foot.position.y = 0.03;
+		tg.add(foot);
+	}
+	const lace = new THREE.Mesh(
+		new THREE.CircleGeometry(0.3, 40),
+		new THREE.MeshToonMaterial({ map: doilyTexture(), transparent: true, alphaTest: 0.4 }),
+	);
+	lace.rotation.x = -Math.PI / 2;
+	lace.position.y = TABLE_TOP + 0.003;
+	lace.receiveShadow = true;
+	tg.add(lace);
+	// 꽃병과 접시는 찻잔이 없는 쪽에 둔다
+	const v = smallVase('#fff2b8');
+	const plate = sweetsPlate();
+	if (seats <= 2) {
+		v.position.set(-0.1, TABLE_TOP, -0.2);
+		plate.position.set(0.13, TABLE_TOP, -0.12);
+	} else {
+		v.position.set(0, TABLE_TOP, 0.02);
+		plate.position.set(0, TABLE_TOP, 0.24);
+	}
+	tg.add(v, plate);
+	tg.position.set(center.x, 0, center.z);
+	return tg;
 }
 
 /* ───────────────────────── 뒷벽 ───────────────────────── */
@@ -1064,6 +1092,9 @@ function wovenTexture(a: string, b: string): THREE.Texture {
 }
 
 function doilyTexture(): THREE.Texture {
+	return cached('doily', () => doilyCanvas());
+}
+function doilyCanvas(): THREE.Texture {
 	return canvasTexture(256, 256, (c, W, H) => {
 		const cx = W / 2;
 		const cy = H / 2;

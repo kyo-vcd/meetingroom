@@ -7,7 +7,7 @@ import type { GestureName } from './vocab';
 
 export type Phase = 'entrance' | 'intro' | 'compat' | 'reveal' | 'move' | 'ending' | 'done';
 export const PHASES: Phase[] = ['entrance', 'intro', 'compat', 'reveal', 'move', 'ending', 'done'];
-export type Shot = 'overview' | 'meeting' | 'tea' | 'counter';
+export type Shot = 'overview' | 'meeting' | 'tea' | 'counter' | 'cafe';
 
 export interface Arrow {
 	from: string;
@@ -72,6 +72,10 @@ export class World implements CharacterWorld {
 		compat: { pairs: [] as [string, string][], revealed: 0, visible: false },
 		arrows: [] as Arrow[],
 		bursts: [] as Burst[],
+		/** 결과 발표 뒤 화면이 어두워졌다 밝아지는 전환 */
+		transition: null as { t0: number; out: number; hold: number; in: number } | null,
+		/** 찻자리 탁자와 짜장면 가게가 보이는지 (전환 뒤부터) */
+		cafe: false,
 	};
 	readonly props = {
 		meetingCups: [] as { x: number; z: number; seat: string }[],

@@ -14,6 +14,8 @@ export const SHOTS: Record<Shot, ShotDef> = {
 	meeting: { pos: [0, 5.6, 6.6], look: [0, 0.5, -0.35], fov: 42 },
 	tea: { pos: [0, 4.6, 5.0], look: [0, 0.75, -3.75], fov: 50 },
 	counter: { pos: [0.75, 2.4, 9.0], look: [0.75, 0.85, 3.9], fov: 36 },
+	/** 엔딩 전체 구도: 시안처럼 앞에서 낮게 비스듬히 내려다본다 */
+	cafe: { pos: [-0.3, 14.3, 19.8], look: [-0.3, 1.05, -0.3], fov: 23.5 },
 };
 
 const ASPECT = 390 / 844;
@@ -117,10 +119,11 @@ export class CameraRig {
 		const tl = new THREE.Vector3(...s.look);
 		// 처음이거나 말하는 사람 사이를 넘길 때는 컷
 		// 엔딩에서 자리마다 잡는 구도끼리도 컷으로 넘긴다 (방을 가로지르며 쓸고 가지 않게)
-		const group = (k: string) => k.startsWith('tea:') || k.startsWith('counter:');
+		// 엔딩 전체 구도로 들어가고 나올 때도 컷 (화면 전환 직후, 가게 지붕을 뚫고 지나가지 않게)
+		const group = (k: string) => k.startsWith('tea:') || k.startsWith('counter:') || k === 'cafe';
 		const cut =
 			!this.key ||
-			(key !== this.key && ((key.startsWith('focus:') && this.key.startsWith('focus:')) || (group(key) && group(this.key))));
+			(key !== this.key && ((key.startsWith('focus:') && this.key.startsWith('focus:')) || group(key)));
 		this.key = key;
 		if (cut) {
 			this.pos.copy(tp);

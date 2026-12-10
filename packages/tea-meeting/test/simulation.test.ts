@@ -29,7 +29,13 @@ describe.each(scenarios)('시나리오 %s', (key) => {
 			expect(w.ch(id).seated).toBe(true);
 		}
 		expect(w.props.bowls).toHaveLength(w.outcome.solos.length);
-		expect(w.ch('delivery').visible).toBe(false);
+		// 배달원은 시안처럼 문 안쪽에 남아 있다
+		const npc = w.ch('delivery');
+		expect(npc.visible).toBe(true);
+		expect(npc.node).toBe(w.stage.doorInsideNode);
+		// 화면이 전환되고 찻자리와 가게가 보인다
+		expect(w.ui.cafe).toBe(true);
+		expect(w.ui.transition).toBe(null);
 
 		// 한 판 길이: 2~4분
 		expect(w.time).toBeGreaterThan(100);
