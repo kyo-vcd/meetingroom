@@ -332,66 +332,149 @@ for sx in (-1, 1):
     ball(f'ear{sx}', head, (sx * RX * 0.98, -0.03, -0.01), (0.028, 0.048, 0.036), SKIN, 14, 1)
 
 
-# 머리카락 바탕: 정수리부터 뒤통수까지 머리에 붙는 껍질 (얼굴은 비운다)
-def cap_keep(x, y, z):
-    if y > 0.16:
-        return True
-    if z < -0.04:
-        return y > -0.16
-    if z < 0.12:
-        return y > 0.0
-    return False
+# ---------- 머리카락 ----------
+def smoothstep(a, b, x):
+    t = max(0.0, min(1.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
 
 
-ball('hair_cap', head, (0, 0.008, -0.006), (RX * 1.035, RY * 1.04, RZ * 1.035), HAIR, 40, 1, keep=cap_keep)
+def hairline(az):
+    """머리 껍질의 아래 끝 (고도). 이마는 높게, 귀 위를 지나 뒤통수는 목덜미까지"""
+    a = abs(az)
+    front = 0.74                    # 이마 (앞머리 뭉치가 덮는다)
+    temple = 0.2                    # 관자놀이 (옆머리가 덮는다)
+    ear = 0.06                      # 귀 바로 위
+    nape = -0.95
+    if a < 0.95:
+        return front
+    if a < 1.3:
+        return front + (temple - front) * smoothstep(0.95, 1.3, a)
+    if a < 1.85:
+        return temple + (ear - temple) * smoothstep(1.3, 1.6, a)
+    return ear + (nape - ear) * smoothstep(1.8, 2.3, a)
 
-HF = 0.42  # 머리카락 다발 납작함
 
-# 앞머리: 왼쪽 가르마에서 오른쪽으로 쓸어 넘긴 뭉치
-for k in range(8):
-    t = k / 7
-    root_az = -0.35 + 0.25 * t
-    tip_az = -0.62 + 1.25 * t
-    tip_el = 0.5 + 0.08 * math.sin(k * 1.7)
-    pts = [ell(root_az, 1.22, 0.012), ell((root_az + tip_az) / 2 + 0.06, 0.92, 0.024), ell(tip_az + 0.04, 0.68, 0.022), ell(tip_az + 0.12, tip_el, 0.008)]
-    strand(f'bang{k}', head, pts, [0.05, 0.055, 0.045, 0.0], HAIR, flat=HF)
+def hair_lift(az, el):
+    """두피에서 뜬 정도: 정수리와 옆이 볼록하게"""
+    a = abs(az)
+    base = 0.016
+    crown = 0.024 * smoothstep(0.2, 1.1, el)
+    side = 0.016 * smoothstep(0.9, 1.6, a) * (1 - smoothstep(1.1, 1.5, el))
+    back = 0.012 * smoothstep(1.8, 2.8, a)
+    return base + crown + side + back
 
-# 옆머리: 귀 앞으로 내려와 턱 아래에서 안쪽으로 말린다
+
+def hair_shell():
+    me = bpy.data.meshes.new('hair_shell')
+    bm = bmesh.new()
+    cols, rows = 72, 22
+    grid = []
+    for i in range(cols):
+        az = -math.pi + 2 * math.pi * i / cols
+        e0 = hairline(az)
+        ring = []
+        for j in range(rows):
+            t = j / (rows - 1)
+            el = e0 + (1.52 - e0) * (1 - (1 - t) ** 1.6)
+            # 끝단은 살짝 안으로 말아 두께감을 준다
+            lift = hair_lift(az, el) - (0.01 if j == 0 else 0.0)
+            ring.append(bm.verts.new(V(*ell(az, el, lift))))
+        grid.append(ring)
+    top = bm.verts.new(V(*ell(0, math.pi / 2, hair_lift(0, 1.57))))
+    for i in range(cols):
+        a, b = grid[i], grid[(i + 1) % cols]
+        for j in range(rows - 1):
+            bm.faces.new((a[j], b[j], b[j + 1], a[j + 1]))
+        bm.faces.new((a[-1], b[-1], top))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new('hair_shell', me)
+    o.data.materials.append(HAIR)
+    link(o, head)
+    sol = o.modifiers.new('thick', 'SOLIDIFY')
+    sol.thickness = 0.014
+    sol.offset = -1
+    return smooth(o, 1)
+
+
+hair_shell()
+
+HF = 0.38  # 머리카락 뭉치 납작함 (머리 쪽으로)
+
+
+def lock(name, path, radii, flat=HF, parent=None, res=10):
+    """path: (az, el, lift) 목록. 머리 표면을 따라가는 굵은 머리 뭉치"""
+    pts = [ell(az, el, lift) for (az, el, lift) in path]
+    return strand(name, parent or head, pts, radii, HAIR, res=res, flat=flat)
+
+
+# 앞머리: 가르마(왼쪽 위)에서 굵은 뭉치 다섯이 이마를 비스듬히 덮는다. 끝은 눈썹 높이
+BANGS = [
+    # 가운데 큰 뭉치: 두 눈 사이까지 내려온다 (눈썹은 비켜 간다)
+    ([(-0.22, 1.28, 0.03), (-0.12, 1.0, 0.046), (0.0, 0.68, 0.04), (0.05, 0.42, 0.024), (0.06, 0.27, 0.008)], [0.05, 0.075, 0.07, 0.045, 0.0]),
+    # 오른쪽으로 쓸어 넘긴 뭉치: 눈썹 위에서 끝난다
+    ([(-0.08, 1.32, 0.03), (0.22, 1.05, 0.046), (0.4, 0.8, 0.04), (0.52, 0.6, 0.024), (0.58, 0.5, 0.008)], [0.05, 0.072, 0.065, 0.04, 0.0]),
+    ([(0.06, 1.32, 0.03), (0.5, 1.08, 0.046), (0.76, 0.82, 0.038), (0.9, 0.6, 0.022), (0.95, 0.46, 0.008)], [0.05, 0.07, 0.06, 0.036, 0.0]),
+    # 가르마 왼쪽: 짧게, 이마가 조금 보이게
+    ([(-0.36, 1.26, 0.03), (-0.48, 1.0, 0.044), (-0.52, 0.78, 0.036), (-0.48, 0.6, 0.02), (-0.42, 0.53, 0.008)], [0.045, 0.065, 0.058, 0.034, 0.0]),
+    ([(-0.5, 1.2, 0.03), (-0.72, 0.96, 0.042), (-0.86, 0.7, 0.034), (-0.9, 0.5, 0.018), (-0.86, 0.4, 0.008)], [0.045, 0.062, 0.052, 0.03, 0.0]),
+]
+for k, (path, radii) in enumerate(BANGS):
+    lock(f'bang{k}', path, radii)
+
+# 옆머리: 귀 앞으로 가늘고 길게 내려와 턱선에서 안쪽으로 살짝 말린다
 for sx in (-1, 1):
-    for j, (az, lo) in enumerate(((0.82, -0.62), (1.0, -0.5))):
-        pts = [ell(sx * (az - 0.15), 0.95, 0.012), ell(sx * az, 0.45, 0.026), ell(sx * (az + 0.06), -0.05, 0.03), ell(sx * (az + 0.02), lo + 0.15, 0.026), ell(sx * (az - 0.12), lo, 0.01)]
-        strand(f'sidelock{sx}{j}', head, pts, [0.04, 0.05, 0.05, 0.035, 0.0], HAIR, flat=HF)
+    lock(f'side{sx}a', [(sx * 1.05, 0.9, 0.028), (sx * 1.2, 0.45, 0.034), (sx * 1.26, 0.0, 0.03), (sx * 1.2, -0.38, 0.024), (sx * 1.02, -0.66, 0.012)],
+         [0.04, 0.05, 0.045, 0.03, 0.0])
+    lock(f'side{sx}b', [(sx * 1.25, 0.8, 0.028), (sx * 1.38, 0.35, 0.034), (sx * 1.42, -0.05, 0.03), (sx * 1.36, -0.36, 0.02)],
+         [0.035, 0.045, 0.035, 0.0])
 
-# 묶어 올린 머리: 귀 뒤와 목덜미에서 포니테일 뿌리로 모인다
-PONY_ROOT = (0.08, 0.17, -0.27)
-for k in range(9):
-    az = math.pi * (0.55 + 0.1 * k)
-    a_mid = az + (math.pi - az) * 0.45
-    mid = ell(a_mid, 0.35, 0.03)
-    pts = [ell(az, -0.42, 0.012), ell(az, -0.05, 0.03), mid, (PONY_ROOT[0] * 0.8, PONY_ROOT[1] - 0.03, PONY_ROOT[2] + 0.02)]
-    strand(f'back{k}', head, pts, [0.03, 0.06, 0.06, 0.03], HAIR, flat=HF)
+# 정수리에서 포니테일 뿌리로 모이는 결 (껍질 위에 살짝)
+PONY_ROOT = (0.12, 0.2, -0.24)
+for k, az in enumerate((-2.2, -1.3, 1.5, 2.3, 2.9)):
+    path = [ell(az * 0.5, 1.3, 0.03), ell(az, 0.8, 0.036), (PONY_ROOT[0] * 0.85, PONY_ROOT[1] - 0.01, PONY_ROOT[2] + 0.02)]
+    strand(f'crown{k}', head, path, [0.03, 0.045, 0.03], HAIR, flat=0.5)
 for k in range(5):
-    az = math.pi * (0.75 + 0.12 * k)
-    pts = [ell(az * 0.5, 1.3, 0.012), ell(az, 1.05, 0.03), (PONY_ROOT[0] * 0.8, PONY_ROOT[1] + 0.01, PONY_ROOT[2] + 0.03)]
-    strand(f'crown{k}', head, pts, [0.04, 0.06, 0.03], HAIR, flat=HF)
+    az = math.pi * (0.68 + 0.16 * k)
+    path = [ell(az, -0.45, 0.028), ell(az + (math.pi - az) * 0.3, -0.05, 0.036), (PONY_ROOT[0] * 0.85, PONY_ROOT[1] - 0.04, PONY_ROOT[2] + 0.02)]
+    strand(f'nape{k}', head, path, [0.035, 0.05, 0.03], HAIR, flat=0.5)
 
-# 포니테일: 오른쪽 뒤에서 물결치며 등까지
+# 포니테일: 오른쪽 뒤 높이 묶어 어깨 아래까지 풍성하게 물결친다
 pony = empty('pony', head, PONY_ROOT)
-for k, (dx, dz, sway, r) in enumerate(((0.0, 0.0, 0.0, 1.0), (0.04, 0.025, 0.035, 0.8), (-0.035, 0.02, -0.025, 0.8), (0.01, -0.03, 0.02, 0.7))):
-    pts = [(dx * 0.4, 0.0, dz * 0.3), (0.06 + dx, -0.06, -0.11 + dz), (0.1 + dx + sway, -0.2, -0.15 + dz),
-           (0.06 + dx - sway, -0.34, -0.11 + dz), (0.1 + dx + sway * 0.5, -0.45, -0.05 + dz), (0.17 + dx, -0.47, 0.0 + dz)]
-    strand(f'pony{k}', pony, pts, [0.055 * r, 0.075 * r, 0.07 * r, 0.055 * r, 0.03 * r, 0.0], HAIR, res=10)
-ball('pony_tie', pony, (0.0, 0.0, 0.0), (0.05, 0.045, 0.045), PINK, 16, 1)
+PONY = [
+    # (옆으로 벌어짐, 앞뒤, 물결 크기, 굵기 배율, 길이 배율)
+    (0.0, 0.0, 0.03, 1.0, 1.0),
+    (0.045, 0.035, 0.035, 0.85, 0.94),
+    (-0.045, 0.02, -0.03, 0.85, 0.97),
+    (0.02, -0.045, 0.025, 0.8, 1.06),
+    (0.07, -0.005, -0.03, 0.7, 0.86),
+    (-0.03, -0.06, 0.035, 0.72, 1.0),
+    (0.03, 0.06, -0.02, 0.65, 0.9),
+]
+for k, (dx, dz, sway, r, ln) in enumerate(PONY):
+    # 묶은 곳에서 뒤로 솟았다가 등 뒤로 떨어지며 끝이 바깥으로 살짝 말린다
+    pts = [(dx * 0.2, 0.0, dz * 0.2),
+           (0.03 + dx * 0.5, 0.03, -0.1 + dz * 0.6),
+           (0.07 + dx + sway, -0.1 * ln, -0.17 + dz),
+           (0.08 + dx - sway, -0.27 * ln, -0.16 + dz),
+           (0.09 + dx + sway, -0.44 * ln, -0.12 + dz),
+           (0.13 + dx, -0.58 * ln, -0.08 + dz),
+           (0.18 + dx, -0.62 * ln, -0.05 + dz)]
+    strand(f'pony{k}', pony, pts, [0.045 * r, 0.075 * r, 0.085 * r, 0.08 * r, 0.065 * r, 0.035 * r, 0.0], HAIR, res=12,
+           flat=0.6, center=(0.0, -0.3, 0.1))
+ball('pony_tie', pony, (0.0, 0.0, 0.0), (0.055, 0.05, 0.05), PINK, 16, 1)
 
-# 리본: 크게, 정면에서도 머리 위로 보이게
-bow = empty('bow', pony, (0.0, 0.06, 0.03))
-bow.rotation_euler = (math.radians(-35), 0, math.radians(-20))
+# 리본: 포니테일 뿌리 위에 크게, 꼬리는 포니테일을 따라 길게
+bow = empty('bow', pony, (-0.01, 0.065, 0.02))
+bow.scale = (0.85, 0.85, 0.85)
+bow.rotation_euler = (math.radians(-25), 0, math.radians(-15))
 for sx in (-1, 1):
-    pts = [(0, 0, 0), (sx * 0.06, 0.075, 0.0), (sx * 0.15, 0.075, 0.0), (sx * 0.15, -0.02, 0.0), (sx * 0.05, -0.015, 0)]
-    strand(f'bow_loop{sx}', bow, pts, [0.025, 0.04, 0.045, 0.04, 0.025], PINK, res=10)
-    pts = [(0, -0.01, 0.0), (sx * 0.05, -0.09, -0.02), (sx * 0.075, -0.17, -0.02)]
-    strand(f'bow_tail{sx}', bow, pts, [0.022, 0.02, 0.014], PINK)
-ball('bow_knot', bow, (0, 0, 0), (0.038, 0.035, 0.032), PINK, 16, 1)
+    pts = [(0, 0, 0), (sx * 0.07, 0.085, 0.0), (sx * 0.17, 0.08, 0.0), (sx * 0.17, -0.025, 0.0), (sx * 0.055, -0.018, 0)]
+    strand(f'bow_loop{sx}', bow, pts, [0.028, 0.045, 0.05, 0.045, 0.028], PINK, res=12, flat=0.55, center=(0, 0, 0.3))
+    pts = [(0, -0.01, 0.0), (sx * 0.05 + 0.04, -0.11, -0.03), (sx * 0.06 + 0.07, -0.22, -0.04)]
+    strand(f'bow_tail{sx}', bow, pts, [0.026, 0.024, 0.016], PINK, flat=0.55, center=(0, 0, 0.3))
+ball('bow_knot', bow, (0, 0, 0), (0.042, 0.038, 0.034), PINK, 16, 1)
 
 # ---------- 저장 ----------
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'sua.blend'))

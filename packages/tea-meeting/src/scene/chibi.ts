@@ -53,14 +53,77 @@ function loadModel(key: string): Promise<THREE.Object3D> | null {
 const JOINTS = new Set(['root', 'body', 'pelvis', 'head', 'arm0', 'arm1', 'leg0', 'leg1', 'hand']);
 
 const INK_MAT = new THREE.MeshBasicMaterial({ color: '#2b1f24' });
-const WHITE = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+const BROW_MAT = new THREE.MeshBasicMaterial({ color: '#4a2a1c' });
+
+/** 갈색 홍채: 위는 짙고 아래로 갈수록 밝아진다. 큰 하이라이트 하나, 작은 것 둘 */
+let eyeMat: THREE.MeshBasicMaterial | null = null;
+function eyeMaterial(): THREE.MeshBasicMaterial {
+	if (eyeMat) return eyeMat;
+	const W = 160;
+	const H = 160;
+	const c = document.createElement('canvas');
+	c.width = W;
+	c.height = H;
+	const g = c.getContext('2d')!;
+	const ellipse = (x: number, y: number, rx: number, ry: number) => {
+		g.beginPath();
+		g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+	};
+	// 흰자: 양옆으로만 살짝 보인다
+	ellipse(W / 2, H * 0.53, W / 2 - 3, H * 0.43);
+	g.fillStyle = '#fffaf6';
+	g.fill();
+	// 홍채
+	const ix = W / 2;
+	const iy = H / 2;
+	const irx = W * 0.36;
+	const iry = H / 2 - 3;
+	const grad = g.createLinearGradient(0, 0, 0, H);
+	grad.addColorStop(0, '#26140d');
+	grad.addColorStop(0.35, '#4a2818');
+	grad.addColorStop(0.75, '#9a5c34');
+	grad.addColorStop(1, '#c98c52');
+	ellipse(ix, iy, irx, iry);
+	g.fillStyle = grad;
+	g.fill();
+	// 동공
+	ellipse(ix, H * 0.48, irx * 0.6, iry * 0.48);
+	g.fillStyle = 'rgba(14,6,4,0.9)';
+	g.fill();
+	// 아래쪽 은은한 빛
+	ellipse(ix, H * 0.8, irx * 0.62, H * 0.11);
+	g.fillStyle = 'rgba(255,214,160,0.28)';
+	g.fill();
+	// 테두리
+	ellipse(ix, iy, irx - 2, iry - 2);
+	g.lineWidth = 5;
+	g.strokeStyle = '#140a07';
+	g.stroke();
+	// 하이라이트
+	g.fillStyle = '#ffffff';
+	ellipse(ix + irx * 0.32, H * 0.3, irx * 0.42, H * 0.15);
+	g.fill();
+	ellipse(ix - irx * 0.38, H * 0.68, irx * 0.16, H * 0.06);
+	g.fill();
+	ellipse(ix - irx * 0.12, H * 0.2, irx * 0.1, H * 0.038);
+	g.fill();
+	const tex = new THREE.CanvasTexture(c);
+	tex.colorSpace = THREE.SRGBColorSpace;
+	tex.anisotropy = 4;
+	eyeMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.3, depthWrite: false });
+	return eyeMat;
+}
 const MOUTH = new THREE.MeshBasicMaterial({ color: '#9b3b45', side: THREE.DoubleSide });
 const GEO = {
-	eye: new THREE.SphereGeometry(0.05, 16, 12),
-	glint: new THREE.SphereGeometry(0.016, 8, 6),
+	/** 시안처럼 크고 반짝이는 눈 (홍채 그림 한 장) */
+	eye: new THREE.PlaneGeometry(0.124, 0.134),
+	/** 윗눈꺼풀 선 */
+	lid: new THREE.TorusGeometry(0.063, 0.0068, 6, 20, Math.PI * 0.66),
+	lidThick: new THREE.TorusGeometry(0.063, 0.0098, 6, 20, Math.PI * 0.72),
+	lash: new THREE.CapsuleGeometry(0.0075, 0.022, 2, 6),
 	arc: new THREE.TorusGeometry(0.038, 0.011, 6, 16, Math.PI),
 	line: new THREE.BoxGeometry(0.075, 0.014, 0.01),
-	brow: new THREE.CapsuleGeometry(0.009, 0.05, 2, 6),
+	brow: new THREE.CapsuleGeometry(0.0075, 0.05, 2, 6),
 	mouthArc: new THREE.TorusGeometry(0.03, 0.009, 6, 14, Math.PI),
 	mouthO: new THREE.CircleGeometry(0.024, 16),
 	mouthD: new THREE.CircleGeometry(0.036, 16, Math.PI, Math.PI),
@@ -117,7 +180,7 @@ export class ChibiRig {
 
 		this.buildBody(look);
 		const faceStart = this.head.children.length;
-		this.buildFace();
+		this.buildFace(look);
 		const faceEnd = this.head.children.length;
 		this.buildHair(look);
 		// 모델로 갈아 끼울 때 지울 몸과 머리카락 (얼굴은 남긴다)
@@ -158,8 +221,9 @@ export class ChibiRig {
 					const hex = `#${std.color.getHexString()}`;
 					if (!toonCache.has(hex)) toonCache.set(hex, toon(hex));
 					o.material = toonCache.get(hex)!;
-					o.castShadow = true;
-					o.receiveShadow = true;
+					// 머리카락 그림자가 얼굴에 얼룩지지 않게 머리 조각은 그림자를 드리우지 않는다
+					o.castShadow = name !== 'head';
+					o.receiveShadow = name !== 'head';
 					const line = new THREE.Mesh(o.geometry, OUTLINE_SHELL);
 					line.name = 'outline';
 					o.add(line);
@@ -215,20 +279,28 @@ export class ChibiRig {
 		this.head.add(skull);
 	}
 
-	private buildFace() {
+	private buildFace(look: Look) {
 		for (const side of [-1, 1]) {
 			const root = new THREE.Group();
 			const open = new THREE.Group();
-			const pupil = mesh(GEO.eye, INK_MAT, false);
-			pupil.scale.set(0.82, 1.15, 0.45);
-			const glint = mesh(GEO.glint, WHITE, false);
-			glint.position.set(0.014, 0.022, 0.02);
-			open.add(pupil, glint);
+			const iris = new THREE.Mesh(GEO.eye, eyeMaterial());
+			iris.renderOrder = 2;
+			// 윗눈꺼풀: 여자는 굵게 + 바깥 끝에 속눈썹 한 가닥
+			const lid = mesh(look.lashes ? GEO.lidThick : GEO.lid, INK_MAT, false);
+			lid.rotation.z = Math.PI * (look.lashes ? 0.13 : 0.16);
+			lid.position.set(0, 0.006, 0.003);
+			open.add(iris, lid);
+			if (look.lashes) {
+				const lash = mesh(GEO.lash, INK_MAT, false);
+				lash.position.set(side * 0.066, 0.042, 0.003);
+				lash.rotation.z = -side * 0.95;
+				open.add(lash);
+			}
 			const happy = mesh(GEO.arc, INK_MAT, false);
 			const line = mesh(GEO.line, INK_MAT, false);
 			root.add(open, happy, line);
 			this.head.add(root);
-			const brow = mesh(GEO.brow, INK_MAT, false);
+			const brow = mesh(GEO.brow, BROW_MAT, false);
 			this.head.add(brow);
 			this.eyes.push({ root, open, happy, line, brow, side });
 
@@ -444,8 +516,8 @@ export class ChibiRig {
 		const ly = f.lookY * 0.025;
 		for (const e of this.eyes) {
 			const shape: EyeShape = f.eyes;
-			const u = e.side * 0.105 + lx * (shape === 'open' || shape === 'big' || shape === 'small' ? 1 : 0.3);
-			const v = -0.01 + ly;
+			const u = e.side * 0.115 + lx * (shape === 'open' || shape === 'big' || shape === 'small' ? 1 : 0.3);
+			const v = -0.018 + ly;
 			stick(e.root, u, v, 0.004);
 			const roundEye = shape === 'open' || shape === 'big' || shape === 'small';
 			const closed = roundEye && blink > 0.75;
@@ -459,7 +531,7 @@ export class ChibiRig {
 			if (e.happy.visible) e.happy.rotation.z = 0;
 			e.line.scale.set(shape === 'line' ? 1 : 0.8, 1, 1);
 			// 눈썹
-			const bv = 0.088 + 0.022 * f.browLift + (f.eyes === 'big' ? 0.012 : 0);
+			const bv = 0.094 + 0.022 * f.browLift + (f.eyes === 'big' ? 0.012 : 0);
 			stick(e.brow, e.side * 0.11, bv, 0.004, Math.PI / 2 - e.side * 0.4 * f.browTilt);
 		}
 
