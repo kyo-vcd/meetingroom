@@ -52,7 +52,8 @@ function partMaterial(url: string): THREE.MeshBasicMaterial {
 }
 
 const SPRITE_SHEETS: Record<string, () => Promise<SpriteSheet>> = {
-	sua: () => import('./sprites/sua2d').then((m) => m.SHEET),
+	// 3D 장면에 2D 한 명만 섞이면 어색해서 꺼 둠. 다시 켜려면 아래 줄 주석 해제.
+	// sua: () => import('./sprites/sua2d').then((m) => m.SHEET),
 };
 
 /** 2D 그림이 있는 외형인지 */
