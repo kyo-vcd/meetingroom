@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHAIR_HEIGHT, STOOL_HEIGHT, TABLE_HEIGHT, type Seat, type StageLayout } from '../stage/layout';
+import { CHAIR_HEIGHT, SHOP_PIVOT, STOOL_HEIGHT, TABLE_HEIGHT, type Seat, type StageLayout } from '../stage/layout';
 import { canvasTexture, flat, FONT, mesh, outlined, toon } from './materials';
 
 /**
@@ -269,12 +269,16 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 	cafe.add(longTable());
 
 	// 짜장면 가게: 다방과 다른 곳이지만 한 장면에 겹쳐 놓은 앞쪽 무대 (시안)
-	cafe.add(shopGround(stage));
-	cafe.add(counter(stage));
-	cafe.add(shopFront(stage));
-	cafe.add(shopBack(stage));
-	cafe.add(shopEntrance(stage));
-	cafe.add(hydrangeaPot(-2.0, 5.95), leafyPot(1.12, 6.1));
+	// 가게는 시안처럼 비스듬히: 돌리기 전 좌표로 만들고 통째로 돌린다 (스툴은 자리 좌표를 따라 이미 돌아가 있다)
+	const shopPivot = new THREE.Group();
+	shopPivot.position.set(SHOP_PIVOT.x, 0, SHOP_PIVOT.z);
+	shopPivot.rotation.y = stage.shopYaw;
+	const shopSet = new THREE.Group();
+	shopSet.position.set(-SHOP_PIVOT.x, 0, -SHOP_PIVOT.z);
+	shopPivot.add(shopSet);
+	shopSet.add(shopGround(stage), counter(stage), shopFront(stage), shopBack(stage), shopEntrance(stage));
+	cafe.add(shopPivot);
+	cafe.add(hydrangeaPot(-2.0, 5.95), leafyPot(1.55, 6.85));
 
 	return g;
 }
@@ -337,6 +341,8 @@ function longTable(): THREE.Group {
 		g.add(nap);
 	}
 	g.position.set(LONG_TABLE.x, 0, LONG_TABLE.z);
+	// 시안처럼 가게와 반대로 살짝 비스듬히 (오른쪽 끝이 안쪽으로)
+	g.rotation.y = 0.1;
 	return g;
 }
 
@@ -943,7 +949,7 @@ function counter(stage: StageLayout): THREE.Group {
 	top.position.set(cx, c.height + 0.025, cz - 0.03);
 	g.add(body, top);
 	// 카운터 앞 빈 스툴 둘 (시안)
-	for (const x of [0.2, 1.3]) g.add(stool({ id: 'front', kind: 'stool', seat: { x, z: c.z1 + 0.62 }, standNode: '', yaw: 0, height: STOOL_HEIGHT }));
+	for (const x of [0.2, 1.3]) g.add(stool({ id: 'front', kind: 'stool', seat: { x, z: c.z1 + 0.36 }, standNode: '', yaw: 0, height: STOOL_HEIGHT }));
 	// 단무지 통, 수저통, 양념병
 	const jar = outlined(new THREE.CylinderGeometry(0.07, 0.07, 0.14, 14), toon('#ffd93b'), 1.08);
 	jar.position.set(c.x1 - 0.18, c.height + 0.12, cz);

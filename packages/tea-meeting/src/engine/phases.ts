@@ -290,8 +290,11 @@ function* move(w: World): Co {
 
 /** 솔로는 한 칸씩 띄워 앉는다 */
 export function stoolsFor(n: number): number[] {
-	const pref = [1, 3, 5, 0, 2, 4];
-	return pref.slice(0, n).sort((a, b) => a - b);
+	// 한 칸씩 띄워 앉되, 비스듬한 가게의 오른쪽 끝은 화면 밖으로 나가기 쉬우니 왼쪽부터 채운다
+	if (n <= 0) return [];
+	if (n === 1) return [1];
+	if (n <= 3) return [0, 2, 4].slice(0, n);
+	return [0, 1, 2, 3, 4, 5].slice(0, n);
 }
 
 function* delivery(w: World, stools: string[]): Co {
@@ -322,8 +325,8 @@ function* delivery(w: World, stools: string[]): Co {
 			yield* until(() => npc.idle);
 			npc.play('putDown');
 			yield* sleep(w, 0.45);
-			const s = w.stage.seats.get(stool)!;
-			w.props.bowls.push({ x: s.seat.x, z: w.stage.counter.z0 + 0.12, stool, t: w.time });
+			const b = w.stage.bowlSpots[i]!;
+			w.props.bowls.push({ x: b.x, z: b.z, stool, t: w.time });
 			w.log('bowl', { stool });
 			yield* sleep(w, 0.5);
 		}

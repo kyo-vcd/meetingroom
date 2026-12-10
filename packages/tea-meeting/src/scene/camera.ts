@@ -81,10 +81,17 @@ export function groupShot(w: World, ids: string[], shot: 'tea' | 'counter'): Sho
 	if (!pts.length) return null;
 	if (shot === 'counter') {
 		const c = w.stage.counter;
-		const xs = pts.map((p) => p.x);
-		pts.push(new THREE.Vector3(Math.min(...xs), c.height, c.z1), new THREE.Vector3(Math.max(...xs), c.height, c.z1));
-		// 혼자면 너무 꽉 차지 않게 조금 물러난다
-		return framePoints(pts, COUNTER_DIR, 40, { minDist: ids.length === 1 ? 4.2 : 3.2, margin: 0.15 });
+		const yaw = w.stage.shopYaw;
+		const fx = Math.sin(yaw);
+		const fz = Math.cos(yaw);
+		// 카운터 앞 모서리 (가게와 함께 돌아가 있다)
+		for (const id of ids) {
+			const s = w.ch(id).seat?.seat;
+			if (s) pts.push(new THREE.Vector3(s.x + fx * (c.z1 - 3.7), c.height, s.z + fz * (c.z1 - 3.7)));
+		}
+		// 비스듬한 가게를 정면에서 잡는다. 혼자면 너무 꽉 차지 않게 조금 물러난다
+		const dir = new THREE.Vector3(fx, COUNTER_DIR.y, fz);
+		return framePoints(pts, dir, 40, { minDist: ids.length === 1 ? 4.2 : 3.2, margin: 0.15 });
 	}
 	return framePoints(pts, TEA_DIR, 44, { minDist: 3.2, margin: 0.15 });
 }

@@ -43,13 +43,19 @@ describe.each(LAYOUTS.map((l) => [l.join('+') || '없음', l] as const))('찻자
 			}
 	});
 
-	it('모든 노드가 방 안에 있다 (바깥 노드 제외)', () => {
+	it('모든 노드가 방 안에 있다 (바깥 노드 제외, 짜장면 가게 앞은 방 앞으로 조금 나온다)', () => {
 		for (const [id, n] of stage.nodes) {
 			if (id === 'outside') continue;
+			const shopFront = id.startsWith('deliver:') || id.startsWith('strip:');
 			expect(n.p.x).toBeGreaterThanOrEqual(stage.room.x0);
 			expect(n.p.x).toBeLessThanOrEqual(stage.room.x1);
 			expect(n.p.z).toBeGreaterThanOrEqual(stage.room.z0);
-			expect(n.p.z).toBeLessThanOrEqual(stage.room.z1);
+			expect(n.p.z).toBeLessThanOrEqual(stage.room.z1 + (shopFront ? 1.2 : 0));
 		}
+	});
+
+	it('짜장면 가게는 비스듬히: 오른쪽 스툴일수록 앞(카메라 쪽)으로 나온다', () => {
+		const zs = stage.stools.map((id) => stage.seats.get(id)!.seat.z);
+		for (let i = 1; i < zs.length; i++) expect(zs[i]!).toBeGreaterThan(zs[i - 1]!);
 	});
 });
