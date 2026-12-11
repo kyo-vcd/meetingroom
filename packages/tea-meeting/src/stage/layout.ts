@@ -75,8 +75,6 @@ export const TEA_SPOTS = [
 	{ x: -0.3, z: -2.9 },
 	{ x: 0.95, z: -2.0 },
 ] as const;
-/** 무리가 셋 이하일 때 오른쪽 뒤 빈자리에 더 놓는 빈 탁자 (긴 탁자 대신) */
-export const TEA_EXTRA_SPOT = { x: 1.6, z: -3.3 } as const;
 /** 무리가 넷이면(4팀이 모두 1:1) 탁자 넷을 앞뒤로 엇갈려 놓는다 */
 export const TEA_SPOTS_4 = [
 	{ x: -1.8, z: -2.05 },
@@ -223,9 +221,12 @@ export function buildStage(groupSizes: number[] = [1, 1, 1], perSide = 3): Stage
 		});
 		return { id: `tea:${ti}`, center: { x: tx, z: tz }, radius, seats: ids };
 	});
-	const spots = placed.length >= 4 ? TEA_SPOTS_4 : TEA_SPOTS;
-	const spareTables: V2[] = spots.filter((p) => !placed.some((q) => q.x === p.x)).map((p) => ({ x: p.x, z: p.z }));
-	if (placed.length < 4) spareTables.push({ ...TEA_EXTRA_SPOT });
+	// 빈 탁자는 방이 허전하지 않을 만큼만: 탁자를 셋 이상 쓰면 없고, 하나·둘이면 하나, 아무도 없으면 양옆 둘
+	const empty = TEA_SPOTS.filter((p) => !placed.some((q) => q.x === p.x));
+	const spareCount = placed.length >= 3 ? 0 : placed.length === 0 ? 2 : 1;
+	const spareTables: V2[] = (placed.length === 0 ? [empty[0]!, empty[2]!] : empty)
+		.slice(0, spareCount)
+		.map((p) => ({ x: p.x, z: p.z }));
 
 	// 짜장면 카운터: 스툴에 앉아 카메라 쪽을 본다 (가게와 함께 비스듬히)
 	const COUNTER = { x0: -0.95, x1: 2.45, z0: 4.1, z1: 4.5, height: 0.54 };

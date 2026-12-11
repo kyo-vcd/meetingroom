@@ -28,20 +28,20 @@ describe.each(LAYOUTS.map((l) => [l.join('+') || '없음', l] as const))('찻자
 		expect(stage.teaTables.map((t) => t.seats.length - 1)).toEqual(sizes);
 	});
 
-	it('찻자리 탁자는 빈 것까지 늘 넷: 무리가 넷이면 앞뒤로 엇갈리고, 아니면 양옆은 앞, 가운데는 뒤, 오른쪽 뒤에 하나 더', () => {
-		const all = [...stage.teaTables.map((t) => t.center), ...stage.spareTables].sort((a, b) => a.x - b.x);
+	it('빈 탁자는 방이 허전하지 않을 만큼만: 셋 이상 쓰면 없고, 하나·둘이면 하나, 아무도 없으면 둘', () => {
+		const used = stage.teaTables.map((t) => t.center);
 		if (sizes.length === 4) {
-			expect(all.map((c) => c.x)).toEqual([-1.8, -0.7, 0.4, 1.45]);
-			expect(all[0]!.z).toBe(all[2]!.z);
-			expect(all[1]!.z).toBe(all[3]!.z);
-			expect(all[1]!.z).toBeLessThan(all[0]!.z);
-			return;
+			expect(used.map((c) => c.x)).toEqual([-1.8, -0.7, 0.4, 1.45]);
+			expect(used[0]!.z).toBe(used[2]!.z);
+			expect(used[1]!.z).toBe(used[3]!.z);
+			expect(used[1]!.z).toBeLessThan(used[0]!.z);
 		}
-		expect(all).toHaveLength(4);
-		expect(all.map((c) => c.x)).toEqual([-1.55, -0.3, 0.95, 1.6]);
-		expect(all[0]!.z).toBe(all[2]!.z);
-		expect(all[1]!.z).toBeLessThan(all[0]!.z);
-		expect(all[3]!.z).toBeLessThan(all[1]!.z);
+		const expected = sizes.length >= 3 ? 0 : sizes.length === 0 ? 2 : 1;
+		expect(stage.spareTables).toHaveLength(expected);
+		for (const spare of stage.spareTables) {
+			expect(used.some((c) => c.x === spare.x)).toBe(false);
+			expect([-1.55, -0.3, 0.95]).toContain(spare.x);
+		}
 	});
 
 	it('입구에서 모든 자리까지 길이 있다', () => {
