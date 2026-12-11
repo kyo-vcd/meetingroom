@@ -84,8 +84,6 @@ export const TEA_SPOTS_4 = [
 	{ x: 0.4, z: -2.05 },
 	{ x: 1.45, z: -2.9 },
 ] as const;
-/** 한 탁자에 다섯이 앉으면 더 앞으로 */
-const TEA_CENTER_FULL_Z = -2.6;
 /** 가운데 탁자에 셋 이상 앉으면 뒤쪽 긴 탁자에 닿지 않게 조금 앞으로 당긴다 */
 const TEA_CENTER_CROWDED_Z = -2.75;
 /** 카운터에 바짝 붙어 앉는다 (카운터 뒤 끝은 z 4.0) */
@@ -105,7 +103,8 @@ export function shopToWorld(p: V2): V2 {
 }
 /** 찻자리 양옆 자리가 화면 쪽으로 돌아앉는 각도 */
 const TEA_SIDE_YAW = (22 * Math.PI) / 180;
-const STOOL_X = [-0.62, -0.07, 0.48, 1.03, 1.58, 2.13] as const;
+/** 솔로반점 의자: 머리가 겹치지 않게 넉넉히 띄운다. 솔로는 많아야 셋 (한쪽 4팀이면 적어도 한 명은 짝이 생긴다) */
+const STOOL_X = [-0.45, 0.35, 1.15, 1.95] as const;
 
 /**
  * groupSizes: 탁자마다 앉을 오른쪽 사람 수 (왼쪽 사람은 탁자마다 한 명).
@@ -185,11 +184,11 @@ export function buildStage(groupSizes: number[] = [1, 1, 1], perSide = 3): Stage
 	const teaTables: TeaTable[] = placed.map(({ x: tx, z: tz, guests }, ti) => {
 		const ids: string[] = [];
 		const n = guests + 1;
-		const seatR = n >= 5 ? 0.74 : n === 4 ? 0.66 : n === 3 ? 0.62 : 0.57;
-		const radius = n >= 5 ? 0.52 : n === 4 ? 0.46 : 0.42;
+		const seatR = n >= 5 ? 0.9 : n === 4 ? 0.66 : n === 3 ? 0.62 : 0.57;
+		const radius = n >= 5 ? 0.62 : n === 4 ? 0.46 : 0.42;
 		// 자리 각도: 0은 오른쪽(+x), 90은 안쪽(창가). 첫 자리는 왼쪽(180)
 		// 시안처럼 둘은 탁자 앞쪽에 나란히 비스듬히 앉아 화면 쪽을 본다
-		const angles = n === 2 ? [195, -15] : n === 3 ? [195, -15, 90] : n === 4 ? [195, -15, 60, 120] : [200, -20, 50, 90, 130];
+		const angles = n === 2 ? [195, -15] : n === 3 ? [195, -15, 90] : n === 4 ? [195, -15, 60, 120] : [205, -25, 45, 90, 135];
 		angles.forEach((deg, k) => {
 			const th = (deg * Math.PI) / 180;
 			const dx = Math.cos(th);
@@ -288,7 +287,8 @@ export function teaPlacement(groupSizes: number[]): { x: number; z: number; gues
 	return slots.map((k, i) => {
 		const guests = Math.max(1, Math.min(groupSizes[i]!, n === 3 ? 2 : n === 2 ? 3 : 4));
 		const spot = TEA_SPOTS[k]!;
-		const z = k === 1 && guests >= 4 ? TEA_CENTER_FULL_Z : k === 1 && guests >= 2 ? TEA_CENTER_CROWDED_Z : spot.z;
+		// 다섯이 앉는 큰 탁자는 긴 탁자가 없어진 뒤쪽으로 넉넉히, 셋·넷은 조금 앞으로
+		const z = k === 1 && guests >= 4 ? spot.z : k === 1 && guests >= 2 ? TEA_CENTER_CROWDED_Z : spot.z;
 		return { x: spot.x, z, guests };
 	});
 }

@@ -71,6 +71,6 @@ describe('stoolsFor', () => {
 		expect(stoolsFor(1)).toEqual([1]);
 		expect(stoolsFor(2)).toEqual([0, 2]);
 		expect(stoolsFor(3)).toEqual([0, 1, 2]);
-		expect(stoolsFor(6)).toEqual([0, 1, 2, 3, 4, 5]);
+		expect(stoolsFor(4)).toEqual([0, 1, 2, 3]);
 	});
 });
