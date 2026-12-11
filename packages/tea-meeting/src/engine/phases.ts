@@ -305,7 +305,9 @@ export function stoolsFor(n: number): number[] {
 	// 한 칸씩 띄워 앉되, 비스듬한 가게의 오른쪽 끝은 화면 밖으로 나가기 쉬우니 왼쪽부터 채운다
 	if (n <= 0) return [];
 	if (n === 1) return [1];
-	if (n <= 3) return [0, 2, 4].slice(0, n);
+	if (n === 2) return [0, 2];
+	// 셋이면 나란히 (띄워 앉으면 오른쪽 끝 사람이 엔딩 전체 화면 밖으로 나간다)
+	if (n === 3) return [0, 1, 2];
 	return [0, 1, 2, 3, 4, 5].slice(0, n);
 }
 

@@ -67,10 +67,10 @@ describe('resolveOutcome (사주 점수로 매칭)', () => {
 });
 
 describe('stoolsFor', () => {
-	it('솔로가 적으면 한 칸씩 띄워, 왼쪽부터 앉는다 (비스듬한 가게의 오른쪽은 화면 밖)', () => {
+	it('솔로가 둘이면 한 칸 띄우고, 셋이면 나란히, 왼쪽부터 앉는다 (비스듬한 가게의 오른쪽은 화면 밖)', () => {
 		expect(stoolsFor(1)).toEqual([1]);
 		expect(stoolsFor(2)).toEqual([0, 2]);
-		expect(stoolsFor(3)).toEqual([0, 2, 4]);
+		expect(stoolsFor(3)).toEqual([0, 1, 2]);
 		expect(stoolsFor(6)).toEqual([0, 1, 2, 3, 4, 5]);
 	});
 });

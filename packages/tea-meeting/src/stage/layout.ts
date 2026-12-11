@@ -39,7 +39,7 @@ export interface StageLayout {
 	seats: Map<string, Seat>;
 	meeting: { left: string[]; right: string[]; table: { x: number; z0: number; z1: number; width: number } };
 	teaTables: TeaTable[];
-	/** 아무도 앉지 않는 찻자리 탁자 (시안처럼 창가 탁자는 늘 셋) */
+	/** 아무도 앉지 않는 찻자리 탁자 (찻자리 탁자는 빈 것까지 늘 넷) */
 	spareTables: V2[];
 	stools: string[];
 	counter: { x0: number; x1: number; z0: number; z1: number; height: number };
@@ -55,8 +55,8 @@ export interface StageLayout {
 export const ROOM = { x0: -2.45, x1: 2.45, z0: -5.0, z1: 5.6 } as const;
 export const CHAIR_HEIGHT = 0.3;
 export const STOOL_HEIGHT = 0.46;
-/** 짜장면 카운터 안쪽 손님 의자: 높은 바 의자라 카운터 위로 상반신이 보인다 (시안) */
-export const BAR_STOOL_HEIGHT = 0.72;
+/** 짜장면 카운터 안쪽 손님 의자: 카운터(0.54)보다 조금 낮아 무릎은 카운터에 가리고 상반신이 보인다 (시안) */
+export const BAR_STOOL_HEIGHT = 0.48;
 export const TABLE_HEIGHT = 0.5;
 
 const AISLE = { left: -1.75, right: 1.75, back: -2.5, front: 2.75 } as const;
@@ -75,18 +75,21 @@ export const TEA_SPOTS = [
 	{ x: -0.3, z: -2.9 },
 	{ x: 0.95, z: -2.0 },
 ] as const;
+/** 무리가 셋 이하일 때 오른쪽 뒤 빈자리에 더 놓는 빈 탁자 (긴 탁자 대신) */
+export const TEA_EXTRA_SPOT = { x: 1.6, z: -3.3 } as const;
 /** 무리가 넷이면(4팀이 모두 1:1) 탁자 넷을 앞뒤로 엇갈려 놓는다 */
 export const TEA_SPOTS_4 = [
-	{ x: -1.75, z: -2.05 },
-	{ x: -0.6, z: -2.9 },
-	{ x: 0.55, z: -2.05 },
-	{ x: 1.65, z: -2.9 },
+	{ x: -1.8, z: -2.05 },
+	{ x: -0.7, z: -2.9 },
+	{ x: 0.4, z: -2.05 },
+	{ x: 1.45, z: -2.9 },
 ] as const;
 /** 한 탁자에 다섯이 앉으면 더 앞으로 */
 const TEA_CENTER_FULL_Z = -2.6;
 /** 가운데 탁자에 셋 이상 앉으면 뒤쪽 긴 탁자에 닿지 않게 조금 앞으로 당긴다 */
 const TEA_CENTER_CROWDED_Z = -2.75;
-const STOOL_Z = 3.62;
+/** 카운터에 바짝 붙어 앉는다 (카운터 뒤 끝은 z 4.0) */
+const STOOL_Z = 3.86;
 /**
  * 짜장면 가게는 시안처럼 비스듬히 놓인다: 입구 쪽을 축으로 오른쪽 끝이 앞(카메라 쪽)으로 나온다.
  * 가게 안의 모든 것(카운터, 스툴, 그릇 자리)은 돌리기 전 좌표로 정하고 이 변환으로 옮긴다.
@@ -222,7 +225,8 @@ export function buildStage(groupSizes: number[] = [1, 1, 1], perSide = 3): Stage
 		return { id: `tea:${ti}`, center: { x: tx, z: tz }, radius, seats: ids };
 	});
 	const spots = placed.length >= 4 ? TEA_SPOTS_4 : TEA_SPOTS;
-	const spareTables = spots.filter((p) => !placed.some((q) => q.x === p.x)).map((p) => ({ x: p.x, z: p.z }));
+	const spareTables: V2[] = spots.filter((p) => !placed.some((q) => q.x === p.x)).map((p) => ({ x: p.x, z: p.z }));
+	if (placed.length < 4) spareTables.push({ ...TEA_EXTRA_SPOT });
 
 	// 짜장면 카운터: 스툴에 앉아 카메라 쪽을 본다 (가게와 함께 비스듬히)
 	const COUNTER = { x0: -0.95, x1: 2.45, z0: 4.1, z1: 4.5, height: 0.54 };
@@ -246,7 +250,7 @@ export function buildStage(groupSizes: number[] = [1, 1, 1], perSide = 3): Stage
 			height: BAR_STOOL_HEIGHT,
 		});
 		stools.push(id);
-		bowlSpots.push(shopToWorld({ x, z: COUNTER.z0 + 0.12 }));
+		bowlSpots.push(shopToWorld({ x, z: COUNTER.z0 + 0.04 }));
 	});
 
 	// 통로마다 좌표 순서로 잇기

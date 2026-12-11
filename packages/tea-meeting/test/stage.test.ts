@@ -28,19 +28,20 @@ describe.each(LAYOUTS.map((l) => [l.join('+') || '없음', l] as const))('찻자
 		expect(stage.teaTables.map((t) => t.seats.length - 1)).toEqual(sizes);
 	});
 
-	it('찻자리 탁자는 무리가 넷이면 넷(앞뒤로 엇갈림), 아니면 셋(양옆은 앞, 가운데는 뒤)', () => {
+	it('찻자리 탁자는 빈 것까지 늘 넷: 무리가 넷이면 앞뒤로 엇갈리고, 아니면 양옆은 앞, 가운데는 뒤, 오른쪽 뒤에 하나 더', () => {
 		const all = [...stage.teaTables.map((t) => t.center), ...stage.spareTables].sort((a, b) => a.x - b.x);
 		if (sizes.length === 4) {
-			expect(all.map((c) => c.x)).toEqual([-1.75, -0.6, 0.55, 1.65]);
+			expect(all.map((c) => c.x)).toEqual([-1.8, -0.7, 0.4, 1.45]);
 			expect(all[0]!.z).toBe(all[2]!.z);
 			expect(all[1]!.z).toBe(all[3]!.z);
 			expect(all[1]!.z).toBeLessThan(all[0]!.z);
 			return;
 		}
-		expect(all).toHaveLength(3);
-		expect(all.map((c) => c.x)).toEqual([-1.55, -0.3, 0.95]);
+		expect(all).toHaveLength(4);
+		expect(all.map((c) => c.x)).toEqual([-1.55, -0.3, 0.95, 1.6]);
 		expect(all[0]!.z).toBe(all[2]!.z);
 		expect(all[1]!.z).toBeLessThan(all[0]!.z);
+		expect(all[3]!.z).toBeLessThan(all[1]!.z);
 	});
 
 	it('입구에서 모든 자리까지 길이 있다', () => {

@@ -242,7 +242,7 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 	const clear = (x: number, z: number) => teaSeats.every((p) => Math.hypot(p.x - x, p.z - z) > 0.55);
 	// 찻자리 둥근 탁자: 레이스 받침, 꽃병, 다과 접시
 	for (const t of stage.teaTables) cafe.add(teaTable(t.center, t.radius, t.seats.length));
-	// 빈 탁자: 시안처럼 창가에 늘 셋이 놓인다. 의자는 창가 쪽으로 둘
+	// 빈 탁자: 찻자리 탁자가 빈 것까지 늘 넷이 되게 놓인다. 의자는 창가 쪽으로 둘
 	for (const c of stage.spareTables) {
 		cafe.add(teaTable(c, 0.42, 2));
 		for (const deg of [140, 40]) {
@@ -269,8 +269,6 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 		(seat.id.startsWith('meet:') ? meetingOnly : cafe).add(obj);
 	}
 
-	// 엔딩의 긴 탁자: 시안처럼 화면을 가로질러 놓인 빈 자리 (찻잔만 남아 있다)
-	cafe.add(longTable(clear));
 
 	// 짜장면 가게: 다방과 다른 곳이지만 한 장면에 겹쳐 놓은 앞쪽 무대 (시안)
 	// 가게는 시안처럼 비스듬히: 돌리기 전 좌표로 만들고 통째로 돌린다 (스툴은 자리 좌표를 따라 이미 돌아가 있다)
@@ -284,79 +282,6 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 	cafe.add(shopPivot);
 	cafe.add(hydrangeaPot(-2.0, 5.95), leafyPot(1.55, 6.85));
 
-	return g;
-}
-
-/** 엔딩에 놓이는 가로 긴 탁자: 창가로 물러나 찻자리 뒤 배경이 된다. 앞과 양 끝에 의자, 가운데 러너와 꽃병, 찻잔과 냅킨 */
-function longTable(clear: (x: number, z: number) => boolean): THREE.Group {
-	const g = new THREE.Group();
-	const L = LONG_TABLE.length;
-	const W = LONG_TABLE.width;
-	const top = outlined(new THREE.BoxGeometry(L, 0.08, W), toon('#ffffff', { map: plankTexture(L) }), 1.02);
-	top.rotation.y = 0;
-	top.position.y = TABLE_HEIGHT - 0.005;
-	g.add(top);
-	for (const [lx, lz] of [
-		[-1, -1],
-		[1, -1],
-		[-1, 1],
-		[1, 1],
-	] as const) {
-		const leg = mesh(new THREE.BoxGeometry(0.1, TABLE_HEIGHT, 0.1), toon(WOOD_D));
-		leg.position.set(lx * (L / 2 - 0.14), TABLE_HEIGHT / 2, lz * (W / 2 - 0.1));
-		g.add(leg);
-	}
-	const apron = mesh(new THREE.BoxGeometry(L - 0.22, 0.08, W - 0.16), toon(WOOD_D));
-	apron.position.y = TABLE_HEIGHT - 0.08;
-	g.add(apron);
-	const runner = mesh(new THREE.BoxGeometry(L - 0.5, 0.006, 0.38), toon('#ffffff', { map: runnerTexture() }), false);
-	runner.position.y = TABLE_TOP + 0.002;
-	runner.rotation.y = 0;
-	g.add(runner);
-	const vase = bigVase(0, 0);
-	vase.position.set(0, TABLE_TOP, 0);
-	g.add(vase);
-	// 의자: 창가 쪽은 비우고, 앞으로 둘(가운데는 찻자리 탁자 자리라 비운다), 양 끝에 하나씩
-	const chairs: [number, number, number][] = [
-		[-0.85, W / 2 + 0.3, Math.PI],
-		[0.85, W / 2 + 0.3, Math.PI],
-		[-L / 2 - 0.3, 0, Math.PI / 2],
-		[L / 2 + 0.3, 0, -Math.PI / 2],
-	];
-	for (const [x, z, yaw] of chairs) {
-		if (!clear(LONG_TABLE.x + x, LONG_TABLE.z + z)) continue;
-		const c = chair({ id: 'long', kind: 'chair', seat: { x, z }, standNode: '', yaw, height: CHAIR_HEIGHT });
-		c.rotation.y = yaw;
-		g.add(c);
-	}
-	// 찻잔과 냅킨: 앞쪽 자리 앞에 하나씩, 뒤쪽 가운데 하나
-	for (const [x, z] of [
-		[-0.85, W / 2 - 0.18],
-		[0.85, W / 2 - 0.18],
-		[-L / 2 + 0.2, 0],
-		[L / 2 - 0.2, 0],
-	] as const) {
-		g.add(teacup(x, z));
-		const nap = mesh(new THREE.BoxGeometry(0.16, 0.006, 0.18), toon('#f4ecdc'), false);
-		nap.position.set(x + 0.2, TABLE_TOP + 0.004, z);
-		nap.rotation.y = 0.3;
-		g.add(nap);
-	}
-	g.position.set(LONG_TABLE.x, 0, LONG_TABLE.z);
-	return g;
-}
-
-function teacup(x: number, z: number): THREE.Group {
-	const g = new THREE.Group();
-	const saucer = mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.012, 18), toon('#ffffff'), false);
-	saucer.position.y = 0.006;
-	const cup = outlined(new THREE.CylinderGeometry(0.045, 0.035, 0.06, 14), toon('#fffaf2'), 1.08);
-	cup.position.y = 0.042;
-	const tea = mesh(new THREE.CircleGeometry(0.04, 14), toon('#c98a4a'), false);
-	tea.rotation.x = -Math.PI / 2;
-	tea.position.y = 0.068;
-	g.add(saucer, cup, tea);
-	g.position.set(x, TABLE_TOP, z);
 	return g;
 }
 
@@ -998,8 +923,6 @@ const SHOP = {
 	red: '#8a2c25',
 	redDark: '#5e1c18',
 } as const;
-/** 엔딩의 가로 긴 탁자 자리 */
-const LONG_TABLE = { x: 0, z: -4.25, length: 2.5, width: 0.8 } as const;
 /** 가게 바닥이 시작되는 선 (카운터 앞면과 입구 문틀) */
 const SHOP_GROUND_Z = 4.62;
 
