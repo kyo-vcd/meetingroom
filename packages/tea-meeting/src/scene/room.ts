@@ -923,6 +923,8 @@ const SHOP = {
 	red: '#8a2c25',
 	redDark: '#5e1c18',
 } as const;
+/** 솔로반점 간판 가운데 x: 솔로가 앉는 왼쪽 세 의자 위 */
+const SIGN_X = 0.35;
 /** 가게 바닥이 시작되는 선 (카운터 앞면과 입구 문틀) */
 const SHOP_GROUND_Z = 4.62;
 
@@ -1040,19 +1042,19 @@ function shopFront(stage: StageLayout): THREE.Group {
 
 	// 형광등: 처마 벽 앞에 길게, 차가운 빛
 	const tx = cx - 0.15;
+	// 간판이 처마 벽 앞을 차지하므로 형광등은 처마 바로 아래 안쪽에 단다
 	const holder = mesh(new THREE.BoxGeometry(1.5, 0.05, 0.07), toon('#cfd6de'), false);
-	holder.position.set(tx, SHOP.eaveLow + 0.12, SHOP.front + 0.09);
+	holder.position.set(tx, SHOP.eaveLow - 0.04, SHOP.front - 0.1);
 	const tube = mesh(new THREE.CylinderGeometry(0.026, 0.026, 1.42, 10), flat('#f2f9ff'), false);
 	tube.rotation.z = Math.PI / 2;
-	tube.position.set(tx, SHOP.eaveLow + 0.08, SHOP.front + 0.12);
-	const halo = mesh(new THREE.PlaneGeometry(1.7, 0.22), new THREE.MeshBasicMaterial({ color: '#dff0ff', transparent: true, opacity: 0.35, depthWrite: false }), false);
-	halo.position.set(tx, SHOP.eaveLow + 0.08, SHOP.front + 0.1);
+	tube.position.set(tx, SHOP.eaveLow - 0.09, SHOP.front - 0.08);
+	const halo = mesh(new THREE.PlaneGeometry(1.7, 0.2), new THREE.MeshBasicMaterial({ color: '#dff0ff', transparent: true, opacity: 0.3, depthWrite: false }), false);
+	halo.position.set(tx, SHOP.eaveLow - 0.09, SHOP.front - 0.05);
 	g.add(holder, tube, halo);
 	const cool = new THREE.PointLight('#d6e8ff', 2.4, 3.2, 1.4);
 	cool.position.set(tx, SHOP.eaveLow - 0.15, SHOP.front - 0.5);
 	g.add(cool);
 
-	// 짜장면 간판: 지붕 용마루 위에 세운다 (손님 머리와 이름표에 가리지 않게)
 	// 중국집 현판: 검붉은 옻칠 판에 금테, 금박 글씨, 아래 붉은 띠에 메뉴 (붉은 지붕 위에서도 묻히지 않게)
 	const signTex = canvasTexture(640, 240, (ctx, W, H) => {
 		const bg = ctx.createLinearGradient(0, 0, 0, H);
@@ -1117,14 +1119,16 @@ function shopFront(stage: StageLayout): THREE.Group {
 	const face = mesh(new THREE.PlaneGeometry(SW, SH), new THREE.MeshBasicMaterial({ map: signTex }), false);
 	face.position.z = 0.03;
 	sign.add(board, face);
-	// 내려다보는 카메라 쪽으로 살짝 젖혀 글씨가 잘 읽히게
-	sign.rotation.x = -0.35;
-	sign.position.set(-0.2, SHOP.ridgeY + 0.12 + SH / 2, SHOP.ridgeZ + 0.02);
+	// 가게 앞 처마 벽 한가운데(손님이 앉는 카운터 위)에 단다. 위쪽을 살짝 내밀어 내려다보는 카메라에 잘 읽히게
+	// 지붕 처마 끝(앞으로 0.12 나옴)에 가리지 않게 그보다 앞으로 내어 받침쇠로 벽에 고정한다
+	const signZ = SHOP.front + 0.22;
+	sign.rotation.x = -0.12;
+	sign.position.set(SIGN_X, SHOP.eaveLow + SH / 2 - 0.04, signZ);
 	g.add(sign);
 	for (const s of [-1, 1]) {
-		const leg = mesh(new THREE.BoxGeometry(0.04, 0.2, 0.04), toon('#3a1712'));
-		leg.position.set(-0.2 + s * (SW / 2 - 0.12), SHOP.ridgeY + 0.08, SHOP.ridgeZ);
-		g.add(leg);
+		const arm = mesh(new THREE.BoxGeometry(0.035, 0.035, signZ - SHOP.front), toon('#3a1712'));
+		arm.position.set(SIGN_X + s * (SW / 2 - 0.15), SHOP.eaveLow + 0.06, (SHOP.front + signZ) / 2);
+		g.add(arm);
 	}
 
 	// 지붕 (시안): 처마 벽 위에 얹은 낮은 외쪽 지붕. 넓적한 붉은 기와, 왼쪽 끝은 삼각 박공
