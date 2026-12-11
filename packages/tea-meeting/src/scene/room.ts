@@ -1053,36 +1053,76 @@ function shopFront(stage: StageLayout): THREE.Group {
 	g.add(cool);
 
 	// 짜장면 간판: 지붕 용마루 위에 세운다 (손님 머리와 이름표에 가리지 않게)
-	const signTex = canvasTexture(512, 200, (ctx, W, H) => {
-		ctx.fillStyle = '#fffaf0';
+	// 중국집 현판: 검붉은 옻칠 판에 금테, 금박 글씨, 아래 붉은 띠에 메뉴 (붉은 지붕 위에서도 묻히지 않게)
+	const signTex = canvasTexture(640, 240, (ctx, W, H) => {
+		const bg = ctx.createLinearGradient(0, 0, 0, H);
+		bg.addColorStop(0, '#4a1d16');
+		bg.addColorStop(1, '#2a0f0b');
+		ctx.fillStyle = bg;
 		ctx.fillRect(0, 0, W, H);
-		ctx.strokeStyle = '#b8302a';
-		ctx.lineWidth = 10;
-		ctx.strokeRect(10, 10, W - 20, H - 20);
-		ctx.lineWidth = 3;
-		ctx.strokeRect(26, 26, W - 52, H - 52);
-		ctx.fillStyle = '#2a1a14';
-		ctx.font = `bold 92px ${FONT}`;
+		// 금테 두 줄
+		ctx.strokeStyle = '#e0ad4a';
+		ctx.lineWidth = 9;
+		ctx.strokeRect(12, 12, W - 24, H - 24);
+		ctx.lineWidth = 2.5;
+		ctx.strokeRect(27, 27, W - 54, H - 54);
+		// 네 귀퉁이 회문 장식
+		ctx.lineWidth = 4;
+		for (const [cx0, cy0, sx, sy] of [
+			[27, 27, 1, 1],
+			[W - 27, 27, -1, 1],
+			[27, H - 27, 1, -1],
+			[W - 27, H - 27, -1, -1],
+		] as const) {
+			ctx.beginPath();
+			ctx.moveTo(cx0 + sx * 6, cy0 + sy * 30);
+			ctx.lineTo(cx0 + sx * 6, cy0 + sy * 6);
+			ctx.lineTo(cx0 + sx * 30, cy0 + sy * 6);
+			ctx.moveTo(cx0 + sx * 14, cy0 + sy * 22);
+			ctx.lineTo(cx0 + sx * 14, cy0 + sy * 14);
+			ctx.lineTo(cx0 + sx * 22, cy0 + sy * 14);
+			ctx.stroke();
+		}
+		// 금박 글씨
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'middle';
-		ctx.fillText('솔로반점', W / 2, H / 2 - 12);
-		ctx.fillStyle = '#b8302a';
-		ctx.font = `bold 30px ${FONT}`;
-		ctx.fillText('짜장 · 짬뽕 · 탕수육', W / 2, H / 2 + 54);
+		ctx.font = `900 104px ${FONT}`;
+		const ty = H / 2 - 22;
+		const gold = ctx.createLinearGradient(0, ty - 50, 0, ty + 50);
+		gold.addColorStop(0, '#fff1b8');
+		gold.addColorStop(0.5, '#f2c25a');
+		gold.addColorStop(1, '#c98a24');
+		ctx.lineJoin = 'round';
+		ctx.lineWidth = 10;
+		ctx.strokeStyle = '#1a0806';
+		ctx.strokeText('솔로반점', W / 2, ty + 3);
+		ctx.fillStyle = gold;
+		ctx.fillText('솔로반점', W / 2, ty);
+		// 아래 붉은 띠에 메뉴
+		const bw = 330;
+		const by0 = H - 76;
+		ctx.fillStyle = '#c8352c';
+		ctx.beginPath();
+		ctx.roundRect(W / 2 - bw / 2, by0, bw, 40, 20);
+		ctx.fill();
+		ctx.fillStyle = '#fff3d6';
+		ctx.font = `bold 26px ${FONT}`;
+		ctx.fillText('짜장 · 짬뽕 · 탕수육', W / 2, by0 + 21);
 	});
 	const sign = new THREE.Group();
-	const SW = 1.1;
-	const SH = 0.42;
-	const board = outlined(new THREE.BoxGeometry(SW + 0.03, SH + 0.03, 0.04), toon('#ffffff'), 1.04);
+	const SW = 1.2;
+	const SH = 0.45;
+	// 금빛 나무 테 (판보다 조금 크게)
+	const board = outlined(new THREE.BoxGeometry(SW + 0.06, SH + 0.06, 0.05), toon('#b98232'), 1.04);
 	const face = mesh(new THREE.PlaneGeometry(SW, SH), new THREE.MeshBasicMaterial({ map: signTex }), false);
-	face.position.z = 0.025;
+	face.position.z = 0.03;
 	sign.add(board, face);
 	// 내려다보는 카메라 쪽으로 살짝 젖혀 글씨가 잘 읽히게
 	sign.rotation.x = -0.35;
 	sign.position.set(-0.2, SHOP.ridgeY + 0.12 + SH / 2, SHOP.ridgeZ + 0.02);
 	g.add(sign);
 	for (const s of [-1, 1]) {
-		const leg = mesh(new THREE.BoxGeometry(0.04, 0.2, 0.04), toon(SHOP.redDark));
+		const leg = mesh(new THREE.BoxGeometry(0.04, 0.2, 0.04), toon('#3a1712'));
 		leg.position.set(-0.2 + s * (SW / 2 - 0.12), SHOP.ridgeY + 0.08, SHOP.ridgeZ);
 		g.add(leg);
 	}
