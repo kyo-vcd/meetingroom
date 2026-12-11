@@ -6,17 +6,18 @@ const SPEEDS = [0.5, 1, 2, 4];
 
 /**
  * 연출 확인용 화면. 게임 화면은 390×844로 고정이고, 조작판은 그 옆(좁으면 아래)에 둔다.
- * 주소 옵션: ?scenario=all&seed=7&speed=2&debug=1&at=60&ui=0
+ * 주소 옵션: ?scenario=all&teams=3&seed=7&speed=2&debug=1&at=60&ui=0
  */
 export function App() {
 	const [scenario, setScenario] = useState<ScenarioKey>((params.get('scenario') as ScenarioKey) ?? 'spread');
+	const [teams, setTeams] = useState(Number(params.get('teams') ?? 4));
 	const [seed, setSeed] = useState(Number(params.get('seed') ?? 1));
 	const [speed, setSpeed] = useState(Number(params.get('speed') ?? 1));
 	const [paused, setPaused] = useState(params.get('paused') === '1');
 	const [debug, setDebug] = useState(params.get('debug') === '1');
 	const [run, setRun] = useState(0);
 	const showUi = params.get('ui') !== '0';
-	const script = useMemo(() => presetScript(scenario, seed), [scenario, seed, run]);
+	const script = useMemo(() => presetScript(scenario, seed, teams), [scenario, seed, teams, run]);
 
 	const simRef = useRef<Simulation | null>(null);
 	const [info, setInfo] = useState({ time: 0, phase: '', violations: [] as Violation[] });
@@ -44,7 +45,7 @@ export function App() {
 
 	const stage = (
 		<TeaMeetingStage
-			key={`${scenario}:${seed}:${run}`}
+			key={`${scenario}:${teams}:${seed}:${run}`}
 			script={script}
 			speed={speed}
 			paused={paused}
@@ -60,6 +61,16 @@ export function App() {
 			<div style={{ width: STAGE_WIDTH, height: STAGE_HEIGHT, flex: 'none' }}>{stage}</div>
 			<div style={{ width: 300, display: 'flex', flexDirection: 'column', gap: 14, fontSize: 14 }}>
 				<h1 style={{ fontSize: 18, margin: 0, color: '#ffe7b0' }}>궁합다방 · 동작 확인</h1>
+
+				<Section title="팀 수 (한쪽 인원)">
+					<div style={{ display: 'flex', gap: 6 }}>
+						{[2, 3, 4].map((n) => (
+							<Btn key={n} active={n === teams} onClick={() => setTeams(n)}>
+								{n}팀 ({n}:{n})
+							</Btn>
+						))}
+					</div>
+				</Section>
 
 				<Section title="결과">
 					<div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>

@@ -16,7 +16,7 @@ export function* runMeeting(w: World): Co {
 	w.finished = true;
 }
 
-const TEA_COLORS = ['#cfe9d8', '#ffe2c4', '#f6d6e8'];
+const TEA_COLORS = ['#cfe9d8', '#ffe2c4', '#f6d6e8', '#d9e4fb'];
 
 // ---------- 1. 입장 ----------
 

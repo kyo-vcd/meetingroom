@@ -60,7 +60,12 @@ export const BAR_STOOL_HEIGHT = 0.72;
 export const TABLE_HEIGHT = 0.5;
 
 const AISLE = { left: -1.75, right: 1.75, back: -2.5, front: 2.75 } as const;
-export const MEETING_Z = [-1.15, -0.15, 0.85] as const;
+/** 미팅 테이블 의자 간격과 가운데. 한쪽 인원(2~4)에 따라 의자 수가 정해진다 */
+const MEETING_GAP = 0.95;
+const MEETING_CZ = 0.12;
+export function meetingZ(perSide: number): number[] {
+	return Array.from({ length: perSide }, (_, i) => MEETING_CZ + (i - (perSide - 1) / 2) * MEETING_GAP);
+}
 /**
  * 찻자리 탁자 셋: 방 가운데에 넓게. 양옆 둘은 앞으로, 가운데 하나는 뒤로 엇갈려 놓는다 (긴 탁자는 창가로 물러난다).
  * 무리가 둘이면 양옆, 하나면 가운데에 앉는다
@@ -70,6 +75,15 @@ export const TEA_SPOTS = [
 	{ x: -0.3, z: -2.9 },
 	{ x: 0.95, z: -2.0 },
 ] as const;
+/** 무리가 넷이면(4팀이 모두 1:1) 탁자 넷을 앞뒤로 엇갈려 놓는다 */
+export const TEA_SPOTS_4 = [
+	{ x: -1.75, z: -2.05 },
+	{ x: -0.6, z: -2.9 },
+	{ x: 0.55, z: -2.05 },
+	{ x: 1.65, z: -2.9 },
+] as const;
+/** 한 탁자에 다섯이 앉으면 더 앞으로 */
+const TEA_CENTER_FULL_Z = -2.6;
 /** 가운데 탁자에 셋 이상 앉으면 뒤쪽 긴 탁자에 닿지 않게 조금 앞으로 당긴다 */
 const TEA_CENTER_CROWDED_Z = -2.75;
 const STOOL_Z = 3.62;
@@ -94,7 +108,7 @@ const STOOL_X = [-0.62, -0.07, 0.48, 1.03, 1.58, 2.13] as const;
  * groupSizes: 탁자마다 앉을 오른쪽 사람 수 (왼쪽 사람은 탁자마다 한 명).
  * 탁자 수와 크기가 매칭 결과에 따라 달라진다.
  */
-export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
+export function buildStage(groupSizes: number[] = [1, 1, 1], perSide = 3): StageLayout {
 	const nodes: StageLayout['nodes'] = new Map();
 	const seats: StageLayout['seats'] = new Map();
 	const add = (id: string, x: number, z: number) => {
@@ -139,7 +153,8 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 
 	// 미팅 테이블: 주최 측은 왼쪽(+x를 봄), 상대는 오른쪽(−x를 봄)
 	const meeting = { left: [] as string[], right: [] as string[] };
-	MEETING_Z.forEach((z, i) => {
+	const mz = meetingZ(perSide);
+	mz.forEach((z, i) => {
 		for (const side of ['left', 'right'] as const) {
 			const sx = side === 'left' ? -1 : 1;
 			const id = `meet:${side}:${i}`;
@@ -167,11 +182,11 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 	const teaTables: TeaTable[] = placed.map(({ x: tx, z: tz, guests }, ti) => {
 		const ids: string[] = [];
 		const n = guests + 1;
-		const seatR = n >= 4 ? 0.66 : n === 3 ? 0.62 : 0.57;
-		const radius = n >= 4 ? 0.46 : 0.42;
+		const seatR = n >= 5 ? 0.74 : n === 4 ? 0.66 : n === 3 ? 0.62 : 0.57;
+		const radius = n >= 5 ? 0.52 : n === 4 ? 0.46 : 0.42;
 		// 자리 각도: 0은 오른쪽(+x), 90은 안쪽(창가). 첫 자리는 왼쪽(180)
 		// 시안처럼 둘은 탁자 앞쪽에 나란히 비스듬히 앉아 화면 쪽을 본다
-		const angles = n === 2 ? [195, -15] : n === 3 ? [195, -15, 90] : [195, -15, 60, 120];
+		const angles = n === 2 ? [195, -15] : n === 3 ? [195, -15, 90] : n === 4 ? [195, -15, 60, 120] : [200, -20, 50, 90, 130];
 		angles.forEach((deg, k) => {
 			const th = (deg * Math.PI) / 180;
 			const dx = Math.cos(th);
@@ -206,7 +221,8 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 		});
 		return { id: `tea:${ti}`, center: { x: tx, z: tz }, radius, seats: ids };
 	});
-	const spareTables = TEA_SPOTS.filter((p) => !placed.some((q) => q.x === p.x)).map((p) => ({ x: p.x, z: p.z }));
+	const spots = placed.length >= 4 ? TEA_SPOTS_4 : TEA_SPOTS;
+	const spareTables = spots.filter((p) => !placed.some((q) => q.x === p.x)).map((p) => ({ x: p.x, z: p.z }));
 
 	// 짜장면 카운터: 스툴에 앉아 카메라 쪽을 본다 (가게와 함께 비스듬히)
 	const COUNTER = { x0: -0.95, x1: 2.45, z0: 4.1, z1: 4.5, height: 0.54 };
@@ -247,7 +263,7 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 		room: { ...ROOM },
 		nodes,
 		seats,
-		meeting: { ...meeting, table: { x: 0, z0: -1.8, z1: 1.4, width: 1.15 } },
+		meeting: { ...meeting, table: { x: 0, z0: mz[0]! - 0.6, z1: mz[mz.length - 1]! + 0.55, width: 1.15 } },
 		teaTables,
 		spareTables,
 		stools,
@@ -260,14 +276,16 @@ export function buildStage(groupSizes: number[] = [1, 1, 1]): StageLayout {
 	};
 }
 
-/** 무리 수와 크기에 맞춰 탁자 자리를 정한다 */
+/** 무리 수와 크기에 맞춰 탁자 자리를 정한다. 무리는 많아야 넷, 한 탁자에는 왼쪽 한 명과 오른쪽 넷까지 */
 export function teaPlacement(groupSizes: number[]): { x: number; z: number; guests: number }[] {
-	const n = Math.min(groupSizes.length, 3);
+	const n = Math.min(groupSizes.length, 4);
+	if (n === 4) return TEA_SPOTS_4.map((spot, i) => ({ x: spot.x, z: spot.z, guests: Math.max(1, Math.min(groupSizes[i]!, 1)) }));
 	const slots = n === 3 ? [0, 1, 2] : n === 2 ? [0, 2] : n === 1 ? [1] : [];
 	return slots.map((k, i) => {
-		const guests = Math.max(1, Math.min(groupSizes[i]!, n === 3 ? 1 : 3));
+		const guests = Math.max(1, Math.min(groupSizes[i]!, n === 3 ? 2 : n === 2 ? 3 : 4));
 		const spot = TEA_SPOTS[k]!;
-		return { x: spot.x, z: k === 1 && guests >= 2 ? TEA_CENTER_CROWDED_Z : spot.z, guests };
+		const z = k === 1 && guests >= 4 ? TEA_CENTER_FULL_Z : k === 1 && guests >= 2 ? TEA_CENTER_CROWDED_Z : spot.z;
+		return { x: spot.x, z, guests };
 	});
 }
 

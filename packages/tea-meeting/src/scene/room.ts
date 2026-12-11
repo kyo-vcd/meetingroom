@@ -237,6 +237,9 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 	cafe.visible = false;
 	g.add(cafe);
 
+	// 장식용 빈 의자는 사람이 앉는 찻자리와 겹치면 놓지 않는다 (한 탁자에 다섯이 앉을 때)
+	const teaSeats = [...stage.seats.values()].filter((st) => st.id.startsWith('tea:')).map((st) => st.seat);
+	const clear = (x: number, z: number) => teaSeats.every((p) => Math.hypot(p.x - x, p.z - z) > 0.55);
 	// 찻자리 둥근 탁자: 레이스 받침, 꽃병, 다과 접시
 	for (const t of stage.teaTables) cafe.add(teaTable(t.center, t.radius, t.seats.length));
 	// 빈 탁자: 시안처럼 창가에 늘 셋이 놓인다. 의자는 창가 쪽으로 둘
@@ -246,6 +249,7 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 			const th = (deg * Math.PI) / 180;
 			const dx = Math.cos(th);
 			const dz = -Math.sin(th);
+			if (!clear(c.x + dx * 0.62, c.z + dz * 0.62)) continue;
 			cafe.add(
 				chair({
 					id: 'spare',
@@ -266,7 +270,7 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 	}
 
 	// 엔딩의 긴 탁자: 시안처럼 화면을 가로질러 놓인 빈 자리 (찻잔만 남아 있다)
-	cafe.add(longTable());
+	cafe.add(longTable(clear));
 
 	// 짜장면 가게: 다방과 다른 곳이지만 한 장면에 겹쳐 놓은 앞쪽 무대 (시안)
 	// 가게는 시안처럼 비스듬히: 돌리기 전 좌표로 만들고 통째로 돌린다 (스툴은 자리 좌표를 따라 이미 돌아가 있다)
@@ -284,7 +288,7 @@ export function buildRoom(stage: StageLayout): THREE.Group {
 }
 
 /** 엔딩에 놓이는 가로 긴 탁자: 창가로 물러나 찻자리 뒤 배경이 된다. 앞과 양 끝에 의자, 가운데 러너와 꽃병, 찻잔과 냅킨 */
-function longTable(): THREE.Group {
+function longTable(clear: (x: number, z: number) => boolean): THREE.Group {
 	const g = new THREE.Group();
 	const L = LONG_TABLE.length;
 	const W = LONG_TABLE.width;
@@ -320,6 +324,7 @@ function longTable(): THREE.Group {
 		[L / 2 + 0.3, 0, -Math.PI / 2],
 	];
 	for (const [x, z, yaw] of chairs) {
+		if (!clear(LONG_TABLE.x + x, LONG_TABLE.z + z)) continue;
 		const c = chair({ id: 'long', kind: 'chair', seat: { x, z }, standNode: '', yaw, height: CHAIR_HEIGHT });
 		c.rotation.y = yaw;
 		g.add(c);
@@ -1134,10 +1139,13 @@ function shopFront(stage: StageLayout): THREE.Group {
 		ctx.lineWidth = 3;
 		ctx.strokeRect(26, 26, W - 52, H - 52);
 		ctx.fillStyle = '#2a1a14';
-		ctx.font = `bold 104px ${FONT}`;
+		ctx.font = `bold 92px ${FONT}`;
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'middle';
-		ctx.fillText('짜장면', W / 2, H / 2 + 6);
+		ctx.fillText('솔로반점', W / 2, H / 2 - 12);
+		ctx.fillStyle = '#b8302a';
+		ctx.font = `bold 30px ${FONT}`;
+		ctx.fillText('짜장 · 짬뽕 · 탕수육', W / 2, H / 2 + 54);
 	});
 	const sign = new THREE.Group();
 	const SW = 1.1;
@@ -1233,18 +1241,61 @@ function shopGround(stage: StageLayout): THREE.Group {
 	t.wrapS = t.wrapT = THREE.RepeatWrapping;
 	t.repeat.set((x1 - x0) / 3.2, (z1 - z0) / 1.6);
 	t.needsUpdate = true;
-	const floor = mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), toon('#ffffff', { map: t }), false);
+	// 가게 바닥은 다방보다 짙게: 다른 집에 들어선 느낌
+	const shopFloor = toon('#b49c8c', { map: t });
+	const floor = mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), shopFloor, false);
 	floor.rotation.x = -Math.PI / 2;
 	floor.position.set((x0 + x1) / 2, 0.006, (z0 + z1) / 2);
-	// 경계 문턱: 다방과 가게 사이를 가르는 짙은 나무 턱
-	const sill = mesh(new THREE.BoxGeometry(x1 - x0, 0.035, 0.08), toon(BEAM), false);
-	sill.position.set((x0 + x1) / 2, 0.018, z0);
 	// 카운터 안 바닥
 	const inner = mesh(new THREE.PlaneGeometry(x1 - SHOP.x0, z0 - SHOP.back), toon('#5a4a44'), false);
 	inner.rotation.x = -Math.PI / 2;
 	inner.position.set((SHOP.x0 + x1) / 2, 0.005, (SHOP.back + z0) / 2);
-	g.add(floor, sill, inner);
+	g.add(floor, inner);
+
+	// 가게 왼쪽(입구 쪽) 공간도 가게 바닥으로: 다방 왼쪽 벽까지 닿게 늘인다
+	const wallX = shopLocalX(stage.room.x0 - 0.07, SHOP.back, stage.shopYaw);
+	const side = mesh(new THREE.PlaneGeometry(SHOP.x0 - wallX + 0.6, z1 - SHOP.back), shopFloor, false);
+	side.rotation.x = -Math.PI / 2;
+	side.position.set((wallX - 0.6 + SHOP.x0) / 2, 0.006, (SHOP.back + z1) / 2);
+	g.add(side);
+
+	// 칸막이: 다방과 가게 사이. 아래는 붉은 판벽, 위는 창호지 문살 (시안의 문틀처럼)
+	const pz = SHOP.back;
+	const pl = SHOP.x0 - wallX;
+	const pcx = (wallX + SHOP.x0) / 2;
+	const low = 0.82;
+	const top = SHOP.eaveHigh;
+	const wains = outlined(new THREE.BoxGeometry(pl, low, 0.08), toon('#ffffff', { map: plankTex(SHOP.red, SHOP.redDark, 8) }), 1.02);
+	wains.position.set(pcx, low / 2, pz);
+	const paper = mesh(
+		new THREE.PlaneGeometry(pl, top - low - 0.12),
+		new THREE.MeshToonMaterial({ map: latticeTexture(512, 384, 6, 5, '#f6ead2', '#5e3520'), transparent: true, side: THREE.DoubleSide }),
+		false,
+	);
+	paper.position.set(pcx, (low + top - 0.12) / 2, pz);
+	const rail = mesh(new THREE.BoxGeometry(pl, 0.06, 0.1), toon(BEAM));
+	rail.position.set(pcx, low, pz);
+	const beam = outlined(new THREE.BoxGeometry(pl + 0.12, 0.12, 0.12), toon(BEAM), 1.04);
+	beam.position.set(pcx, top - 0.06, pz);
+	g.add(wains, paper, rail, beam);
+	for (const x of [wallX + 0.05, pcx]) {
+		const post = outlined(new THREE.BoxGeometry(0.1, top, 0.1), toon(BEAM), 1.04);
+		post.position.set(x, top / 2, pz);
+		g.add(post);
+	}
+	// 문턱: 다방과 가게를 가르는 짙은 나무 턱 (칸막이 아래와 가게 앞)
+	const sill = mesh(new THREE.BoxGeometry(pl, 0.04, 0.12), toon(BEAM), false);
+	sill.position.set(pcx, 0.02, pz + 0.08);
+	g.add(sill);
 	return g;
+}
+
+/** 다방 좌표(x, 가게 안 z)가 가게 안 좌표로 몇 x인지: 비스듬한 가게의 칸막이를 다방 벽까지 잇는 데 쓴다 */
+function shopLocalX(worldX: number, localZ: number, yaw: number): number {
+	const c = Math.cos(yaw);
+	const s = Math.sin(yaw);
+	// world.x = px + (x - px)c + (z - pz)s
+	return SHOP_PIVOT.x + (worldX - SHOP_PIVOT.x - (localZ - SHOP_PIVOT.z) * s) / c;
 }
 
 /** 손님 뒤 유리창과 그 너머 푸르스름한 주방. 위에서 내려다볼 때는 방을 가리므로 가게를 잡을 때만 켠다 */

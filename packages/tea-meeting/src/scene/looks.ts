@@ -1,9 +1,9 @@
 /** 캐릭터 외형. 참가자의 look 키로 고른다 */
 
-export type HairStyle = 'short' | 'glasses' | 'bandana' | 'bob' | 'wavy' | 'pony' | 'cap';
+export type HairStyle = 'short' | 'glasses' | 'bandana' | 'bob' | 'wavy' | 'pony' | 'cap' | 'baseball' | 'straight';
 
 /** 윗옷 모양 */
-export type Outfit = 'shirt' | 'track' | 'hoodie' | 'apron' | 'blazer' | 'sweater' | 'cardigan';
+export type Outfit = 'shirt' | 'track' | 'hoodie' | 'apron' | 'blazer' | 'sweater' | 'cardigan' | 'striped' | 'blouse';
 
 export interface Look {
 	hair: string;
@@ -16,7 +16,7 @@ export interface Look {
 	inner?: string;
 	/** 줄무늬, 소매 끝, 앞치마, 끈 */
 	trim?: string;
-	/** 두건, 베레모, 리본 */
+	/** 모자, 두건, 머리띠, 리본 */
 	hat?: string;
 	skin?: string;
 	shoes?: string;
@@ -67,6 +67,18 @@ export const LOOKS: Record<string, Look> = {
 		rolled: true,
 		shoes: '#7a4a2e',
 	},
+	minho: {
+		hair: '#392820',
+		style: 'baseball',
+		outfit: 'striped',
+		top: '#fff0d2',
+		trim: '#167c7d',
+		hat: '#167c7d',
+		bottom: '#c7ab80',
+		rolled: true,
+		shoes: '#287675',
+		sole: '#fbf4df',
+	},
 	jia: {
 		hair: '#1f1a22',
 		style: 'bob',
@@ -102,6 +114,18 @@ export const LOOKS: Record<string, Look> = {
 		bottom: '#f3eee8',
 		shoes: '#ffffff',
 		sole: '#e8e2dc',
+		lashes: true,
+	},
+	yuna: {
+		hair: '#58302f',
+		style: 'straight',
+		outfit: 'blouse',
+		top: '#ec86a5',
+		inner: '#874662',
+		trim: '#fff1ec',
+		hat: '#ca527b',
+		bottom: '#efd9dc',
+		shoes: '#874662',
 		lashes: true,
 	},
 };

@@ -11,7 +11,7 @@ export interface ShotDef {
 /** 세로 390×844 화면에 맞춘 기본 구도 */
 export const SHOTS: Record<Shot, ShotDef> = {
 	overview: { pos: [0, 11.2, 12.4], look: [0, 0.3, 0.1], fov: 40 },
-	meeting: { pos: [0, 5.6, 6.6], look: [0, 0.5, -0.35], fov: 42 },
+	meeting: { pos: [0, 6.3, 6.9], look: [0, 0.45, -0.95], fov: 44 },
 	tea: { pos: [0, 4.6, 5.0], look: [0, 0.75, -3.75], fov: 50 },
 	counter: { pos: [0.75, 2.4, 9.0], look: [0.75, 0.85, 3.9], fov: 36 },
 	/** 엔딩 전체 구도: 시안처럼 앞에서 낮게 비스듬히 내려다본다 */

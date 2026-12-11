@@ -88,7 +88,11 @@ export class World implements CharacterWorld {
 	constructor(script: MeetingScript) {
 		this.script = script;
 		this.outcome = resolveOutcome(script);
-		this.stage = buildStage(this.outcome.groups.map((g) => g.guests.length));
+		const perSide = Math.max(2, ...(['left', 'right'] as const).map((side) => this.script.participants.filter((p) => p.side === side).length));
+		this.stage = buildStage(
+			this.outcome.groups.map((g) => g.guests.length),
+			perSide,
+		);
 		this.rng = new Rng(script.seed);
 		this.ids = script.participants.map((p) => p.id);
 		script.participants.forEach((p, i) => {

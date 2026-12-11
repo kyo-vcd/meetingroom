@@ -3,11 +3,16 @@ import { PHASES, Simulation } from '../src/engine';
 import { presetScript, SCENARIOS, type ScenarioKey } from '../src/presets';
 
 const scenarios = Object.keys(SCENARIOS) as ScenarioKey[];
-const seeds = [1, 7, 42];
+/** 4팀은 씨앗 셋, 2·3팀은 하나씩 */
+const cases = scenarios.flatMap((key) => [
+	...[1, 7, 42].map((seed) => [key, 4, seed] as const),
+	[key, 3, 1] as const,
+	[key, 2, 1] as const,
+]);
 
-describe.each(scenarios)('시나리오 %s', (key) => {
-	it.each(seeds)('씨앗 %i: 끝까지 돌고 체크리스트를 어기지 않는다', (seed) => {
-		const sim = new Simulation(presetScript(key, seed)).runToEnd();
+describe.each(cases)('시나리오 %s · %i팀 · 씨앗 %i', (key, teams, seed) => {
+	it('끝까지 돌고 체크리스트를 어기지 않는다', () => {
+		const sim = new Simulation(presetScript(key, seed, teams)).runToEnd();
 		const w = sim.world;
 		expect(w.finished).toBe(true);
 
@@ -36,8 +41,8 @@ describe.each(scenarios)('시나리오 %s', (key) => {
 		expect(w.ui.cafe).toBe(true);
 		expect(w.ui.transition).toBe(null);
 
-		// 한 판 길이: 2~4분
-		expect(w.time).toBeGreaterThan(100);
+		// 한 판 길이: 1분 20초~4분 (2팀이 가장 짧다)
+		expect(w.time).toBeGreaterThan(80);
 		expect(w.time).toBeLessThan(240);
 
 		const v = sim.checker.violations;

@@ -1,17 +1,42 @@
 import { describe, expect, it } from 'vitest';
 import { buildStage, findPath } from '../src/stage/layout';
 
-const LAYOUTS = [[1, 1, 1], [1, 2], [2, 1], [3], [2], [1, 1], [1], []];
+const LAYOUTS = [
+	[1, 1, 1, 1],
+	[2, 1, 1],
+	[1, 2, 1],
+	[1, 1, 2],
+	[3, 1],
+	[1, 3],
+	[2, 2],
+	[4],
+	[1, 1, 1],
+	[1, 2],
+	[2, 1],
+	[3],
+	[2],
+	[1, 1],
+	[1],
+	[],
+];
 
 describe.each(LAYOUTS.map((l) => [l.join('+') || '없음', l] as const))('찻자리 %s', (_, sizes) => {
-	const stage = buildStage([...sizes]);
+	// 미팅 의자는 가장 많은 4팀 기준
+	const stage = buildStage([...sizes], 4);
 
 	it('탁자마다 왼쪽 한 명과 오른쪽 사람 수만큼 자리가 있다', () => {
 		expect(stage.teaTables.map((t) => t.seats.length - 1)).toEqual(sizes);
 	});
 
-	it('찻자리 탁자는 늘 셋: 양옆은 앞, 가운데는 뒤로 엇갈린다 (빈 탁자 포함)', () => {
+	it('찻자리 탁자는 무리가 넷이면 넷(앞뒤로 엇갈림), 아니면 셋(양옆은 앞, 가운데는 뒤)', () => {
 		const all = [...stage.teaTables.map((t) => t.center), ...stage.spareTables].sort((a, b) => a.x - b.x);
+		if (sizes.length === 4) {
+			expect(all.map((c) => c.x)).toEqual([-1.75, -0.6, 0.55, 1.65]);
+			expect(all[0]!.z).toBe(all[2]!.z);
+			expect(all[1]!.z).toBe(all[3]!.z);
+			expect(all[1]!.z).toBeLessThan(all[0]!.z);
+			return;
+		}
 		expect(all).toHaveLength(3);
 		expect(all.map((c) => c.x)).toEqual([-1.55, -0.3, 0.95]);
 		expect(all[0]!.z).toBe(all[2]!.z);
@@ -56,5 +81,16 @@ describe.each(LAYOUTS.map((l) => [l.join('+') || '없음', l] as const))('찻자
 	it('짜장면 가게는 비스듬히: 오른쪽 스툴일수록 앞(카메라 쪽)으로 나온다', () => {
 		const zs = stage.stools.map((id) => stage.seats.get(id)!.seat.z);
 		for (let i = 1; i < zs.length; i++) expect(zs[i]!).toBeGreaterThan(zs[i - 1]!);
+	});
+});
+
+describe.each([2, 3, 4])('미팅 테이블 %i팀', (n) => {
+	const stage = buildStage([1], n);
+	it('한쪽에 팀 수만큼 의자가 있고, 테이블이 의자를 모두 덮는다', () => {
+		expect(stage.meeting.left).toHaveLength(n);
+		expect(stage.meeting.right).toHaveLength(n);
+		const zs = stage.meeting.left.map((id) => stage.seats.get(id)!.seat.z);
+		expect(Math.min(...zs)).toBeGreaterThan(stage.meeting.table.z0);
+		expect(Math.max(...zs)).toBeLessThan(stage.meeting.table.z1);
 	});
 });

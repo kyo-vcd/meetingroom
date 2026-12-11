@@ -348,6 +348,47 @@ export class ChibiRig {
 				});
 				break;
 			}
+			case 'striped': {
+				for (const y of [0.055, 0.115, 0.175, 0.235]) {
+					wrap(look.trim ?? look.top, y, 0.023, Math.PI * 2);
+				}
+				collar(trim, 0.082, 0.013);
+				const strap = toon('#51433c');
+				for (const sx of [-1, 1]) {
+					const end = stripe(P, strap, sx * 0.071, 0.206, 0.129, 0.145, 0.009);
+					end.rotation.set(-0.27, 0, -sx * 0.34);
+				}
+				const camera = outlined(new THREE.CapsuleGeometry(0.043, 0.058, 5, 14), toon('#39333a'), 1.06);
+				camera.position.set(0, 0.109, 0.15);
+				camera.rotation.z = Math.PI / 2;
+				camera.scale.z = 0.53;
+				P.add(camera);
+				const lensRim = mesh(new THREE.CylinderGeometry(0.033, 0.037, 0.023, 18), toon('#b2c8c5'), false);
+				lensRim.rotation.x = Math.PI / 2;
+				lensRim.position.set(0.008, 0.107, 0.174);
+				P.add(lensRim);
+				patch(toon('#24454e'), 0.008, 0.107, 0.026, 0.026, 0.008, 0.186);
+				patch(toon('#d9f3eb'), 0.001, 0.116, 0.008, 0.005, 0.004, 0.193, 0.5);
+				patch(trim, -0.042, 0.128, 0.011, 0.007, 0.006, 0.168);
+				break;
+			}
+			case 'blouse': {
+				const skirt = outlined(new THREE.CylinderGeometry(0.165, 0.188, 0.155, 24), toon(look.inner ?? look.bottom), 1.04);
+				skirt.scale.z = 0.85;
+				skirt.position.y = -0.007;
+				P.add(skirt);
+				for (const sx of [-1, 1]) {
+					patch(trim, sx * 0.053, 0.251, 0.045, 0.026, 0.018, 0.116, sx * 0.5);
+				}
+				const ribbon = toon(look.hat ?? look.top);
+				for (const sx of [-1, 1]) {
+					patch(ribbon, sx * 0.025, 0.196, 0.011, 0.036, 0.009, 0.139, sx * 0.46);
+					patch(ribbon, sx * 0.031, 0.23, 0.034, 0.018, 0.015, 0.144, sx * 0.3);
+				}
+				patch(toon(shade(look.hat ?? look.top, 0.82)), 0, 0.226, 0.015, 0.016, 0.014, 0.152);
+				patch(trim, 0, 0.113, 0.009, 0.009, 0.007, 0.137);
+				break;
+			}
 			default:
 				break;
 		}
@@ -393,11 +434,20 @@ export class ChibiRig {
 		for (const sx of [-1, 1]) {
 			const sh = new THREE.Group();
 			sh.position.set(sx * SHOULDER_X, SHOULDER_Y, 0);
-			const arm = outlined(new THREE.CapsuleGeometry(0.05, 0.12, 4, 10), top, 1.08);
+			const shortSleeve = outfit === 'striped' || outfit === 'blouse';
+			const arm = outlined(new THREE.CapsuleGeometry(0.05, 0.12, 4, 10), shortSleeve ? skin : top, 1.08);
 			arm.position.y = -0.09;
 			const hand = outlined(new THREE.SphereGeometry(0.052, 12, 10), skin, 1.08);
 			hand.position.y = HAND_Y;
 			sh.add(arm, hand);
+			if (shortSleeve) {
+				const sleeve = outlined(new THREE.CapsuleGeometry(0.056, 0.041, 5, 12), top, 1.06);
+				sleeve.position.y = -0.045;
+				const hem = mesh(new THREE.TorusGeometry(0.05, 0.009, 6, 16), trim, false);
+				hem.rotation.x = Math.PI / 2;
+				hem.position.y = -0.091;
+				sh.add(sleeve, hem);
+			}
 			// 소매 끝
 			const cuffMat = outfit === 'track' || outfit === 'sweater' ? trim : outfit === 'cardigan' ? toon(look.trim ?? look.top) : null;
 			if (cuffMat) {
@@ -466,12 +516,14 @@ export class ChibiRig {
 
 	private buildHair(look: Look) {
 		const hairM = toon(look.hair);
-		const cap = outlined(new THREE.SphereGeometry(R * 1.08, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.5), hairM, 1.03);
-		cap.rotation.x = -0.35;
-		const back = outlined(new THREE.SphereGeometry(R * 1.06, 28, 18, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.4), hairM, 1.03);
-		back.rotation.x = -0.9;
-		this.head.add(cap, back);
 		const h = this.head;
+		if (look.style !== 'baseball' && look.style !== 'straight') {
+			const cap = outlined(new THREE.SphereGeometry(R * 1.08, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.5), hairM, 1.03);
+			cap.rotation.x = -0.35;
+			const back = outlined(new THREE.SphereGeometry(R * 1.06, 28, 18, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.4), hairM, 1.03);
+			back.rotation.x = -0.9;
+			h.add(cap, back);
+		}
 		switch (look.style) {
 			case 'short': {
 				// 삐죽삐죽 세운 머리: 정수리에서 앞으로 기울어진 뭉치
@@ -607,6 +659,72 @@ export class ChibiRig {
 				const logo = mesh(new THREE.CircleGeometry(0.05, 14), toon('#e85d5d'), false);
 				stick(logo, 0, 0.2, 0.04);
 				h.add(c, brim, logo);
+				break;
+			}
+			case 'baseball': {
+				const hair = outlined(new THREE.SphereGeometry(R * 1.047, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.57), hairM, 1.025);
+				hair.scale.copy(SKULL);
+				hair.rotation.x = -0.52;
+				const color = look.hat ?? look.top;
+				const fabric = toon(color);
+				const crown = outlined(new THREE.SphereGeometry(R * 1.13, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.38), fabric, 1.035);
+				crown.scale.set(1.04, 0.91, 1.03);
+				crown.position.y = 0.019;
+				const edging = toon(shade(color, 0.79));
+				const seam = mesh(new THREE.TorusGeometry(0.325, 0.008, 6, 32), edging, false);
+				seam.rotation.x = Math.PI / 2;
+				seam.position.y = 0.132;
+				const visor = outlined(BLOB, edging, 1.045);
+				visor.scale.set(0.256, 0.022, 0.201);
+				visor.position.set(0, 0.151, 0.275);
+				visor.rotation.x = 0.21;
+				const button = mesh(BLOB, fabric, false);
+				button.scale.set(0.029, 0.013, 0.027);
+				button.position.y = 0.331;
+				const badge = mesh(new THREE.TorusGeometry(0.025, 0.006, 6, 18), toon(look.top), false);
+				badge.position.set(0, 0.237, 0.25);
+				badge.rotation.x = -0.72;
+				h.add(hair, crown, seam, visor, button, badge);
+				break;
+			}
+			case 'straight': {
+				// 앞에서는 눈썹 위로 일자로 자르고, 양옆에서는 긴 머리로 이어진다.
+				const radius = R * 1.057;
+				const fringeDepth = Math.acos((FACE.browV + 0.009) / (radius * SKULL.y));
+				const shell = new THREE.SphereGeometry(radius, 48, 20, 0, Math.PI * 2, 0, Math.PI / 2);
+				const positions = shell.getAttribute('position');
+				const normals = shell.getAttribute('normal');
+				const uv = shell.getAttribute('uv');
+				for (let i = 0; i < positions.count; i++) {
+					const azimuth = uv.getX(i) * Math.PI * 2;
+					const front = THREE.MathUtils.smoothstep(Math.sin(azimuth), 0.12, 0.72);
+					const depth = THREE.MathUtils.lerp(Math.PI * 0.74, fringeDepth, front);
+					const polar = depth * (1 - uv.getY(i));
+					const width = Math.sin(polar);
+					const x = -width * Math.cos(azimuth);
+					const y = Math.cos(polar);
+					const z = width * Math.sin(azimuth);
+					normals.setXYZ(i, x, y, z);
+					positions.setXYZ(i, radius * x, radius * y, radius * z);
+				}
+				const fringe = outlined(shell, hairM, 1.025);
+				fringe.scale.copy(SKULL);
+				const length = outlined(new THREE.CapsuleGeometry(0.215, 0.26, 6, 20), hairM, 1.035);
+				length.scale.set(1.27, 1, 0.78);
+				length.position.set(0, -0.096, -0.166);
+				h.add(fringe, length);
+				for (const sx of [-1, 1]) {
+					const side = outlined(BLOB, hairM, 1.04);
+					side.scale.set(0.107, 0.248, 0.111);
+					side.position.set(sx * 0.235, -0.12, -0.061);
+					side.rotation.z = sx * 0.13;
+					h.add(side);
+				}
+				const band = outlined(new THREE.TorusGeometry(0.302, 0.016, 8, 28, Math.PI), toon(look.hat ?? look.top), 1.025);
+				band.scale.set(1.04, 1, 1.45);
+				band.rotation.x = -0.06;
+				band.position.set(0, 0.012, 0.12);
+				h.add(band);
 				break;
 			}
 		}
